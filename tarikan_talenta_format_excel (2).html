@@ -1,0 +1,3694 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Working Schedule CBR-BGR</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+          colors: {
+            forest: {
+              900: '#16381c',
+              800: '#1e4624',
+              700: '#27592f',
+              600: '#2f6b39',
+              50: '#f2f8f3',
+            },
+            blush: {
+              900: '#831843',
+              800: '#9d174d',
+              700: '#be185d',
+              500: '#ec4899',
+              200: '#fbcfe8',
+              100: '#fce7f3',
+              50: '#fdf2f8',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      background: linear-gradient(160deg, #f3faf5 0%, #fdf3f8 52%, #f4fbf6 100%);
+      color: #0f172a;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    .custom-scrollbar::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-track {
+      background: #f1f5f9;
+      border-radius: 9999px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased selection:bg-blush-500 selection:text-white">
+
+  <!-- Toast Notification -->
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Top Sync Status Bar -->
+  <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-blush-200/70">
+    <div class="max-w-[1440px] mx-auto px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <span id="syncDot" class="w-2.5 h-2.5 rounded-full bg-emerald-500 ring-4 ring-blush-200/80 shrink-0"></span>
+        <div class="text-xs sm:text-sm text-slate-600 truncate">
+          <span class="font-semibold text-slate-900">Sinkronisasi Google Sheet:</span>
+          <span id="syncStatusText" class="text-forest-700 font-medium">Terhubung • Data siap</span>
+          <span id="lastSyncTimeText" class="text-slate-400 ml-1.5 hidden sm:inline"></span>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <button
+          id="btnSyncNow"
+          onclick="syncAllSources(true)"
+          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-blush-50 hover:bg-blush-100 text-blush-800 border border-blush-200/80 transition cursor-pointer"
+          title="Sinkronkan ulang semua sumber Google Sheet sekarang"
+        >
+          <svg id="syncIcon" class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          </svg>
+          <span>Sync Sekarang</span>
+        </button>
+
+        <button
+          onclick="openSheetModal()"
+          class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-forest-800 hover:bg-forest-700 text-white shadow-sm transition cursor-pointer"
+        >
+          <svg id="sheetAccessLockIcon" class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+          </svg>
+          <span id="sheetAccessBtnLabel">Database Sheet</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-[1440px] mx-auto px-4 sm:px-6 py-5 space-y-5">
+
+    <!-- 1. Date Strip Selector (Recall Tanggal) -->
+    <section class="bg-white/95 rounded-2xl border border-blush-200/70 shadow-xs p-3 sm:p-4 space-y-2.5">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="text-[11px] sm:text-xs font-bold text-slate-700">
+          Lompat Cepat Tanggal:
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <select
+            id="quickJumpDaySelect"
+            aria-label="Pilih Tanggal"
+            onchange="handleQuickDateJumpChange()"
+            class="px-2.5 py-1.5 rounded-xl border border-blush-200 bg-blush-50/40 focus:bg-white focus:border-forest-700 text-xs font-bold text-slate-800 outline-none transition cursor-pointer"
+          ></select>
+
+          <select
+            id="quickJumpMonthSelect"
+            aria-label="Pilih Bulan"
+            onchange="handleQuickDateJumpChange()"
+            class="px-2.5 py-1.5 rounded-xl border border-blush-200 bg-blush-50/40 focus:bg-white focus:border-forest-700 text-xs font-bold text-slate-800 outline-none transition cursor-pointer"
+          ></select>
+
+          <select
+            id="quickJumpYearSelect"
+            aria-label="Pilih Tahun"
+            onchange="handleQuickDateJumpChange()"
+            class="px-2.5 py-1.5 rounded-xl border border-blush-200 bg-blush-50/40 focus:bg-white focus:border-forest-700 text-xs font-bold text-slate-800 outline-none transition cursor-pointer"
+          ></select>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button
+          onclick="scrollDateStrip(-1)"
+          aria-label="Tanggal sebelumnya"
+          class="w-9 h-9 rounded-xl border border-blush-200/80 bg-blush-50/50 hover:bg-blush-100/70 flex items-center justify-center text-blush-800 shrink-0 transition cursor-pointer"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
+          </svg>
+        </button>
+
+        <div id="dateStripContainer" class="flex-1 flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5 scroll-smooth"></div>
+
+        <button
+          onclick="scrollDateStrip(1)"
+          aria-label="Tanggal berikutnya"
+          class="w-9 h-9 rounded-xl border border-blush-200/80 bg-blush-50/50 hover:bg-blush-100/70 flex items-center justify-center text-blush-800 shrink-0 transition cursor-pointer"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+          </svg>
+        </button>
+      </div>
+
+      <div id="activeFilterBadgeRow" class="hidden mt-2.5 pt-2.5 border-t border-blush-100 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+        <span id="activeFilterBadge" class="hidden px-2 py-0.5 rounded-full bg-blush-100 text-blush-800 border border-blush-200 font-semibold"></span>
+      </div>
+    </section>
+
+    <!-- 2. Hero Summary Banner (Hijau + Baby Pink) -->
+    <section class="rounded-3xl bg-gradient-to-br from-forest-900 via-forest-800 to-blush-800 text-white p-5 sm:p-7 shadow-md ring-1 ring-blush-200/40">
+      <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-6">
+        <div class="space-y-2 max-w-md shrink-0">
+          <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-blush-100/20 border border-blush-200/40 text-[11px] font-bold tracking-wider uppercase text-blush-100">
+            <span>Working Schedule CBR-BGR</span>
+            <span id="heroBranchScopeTag" class="px-1.5 py-0.2 rounded bg-emerald-400/20 text-emerald-100">SEMUA CABANG</span>
+          </div>
+          <div class="flex flex-wrap items-center gap-2.5">
+            <h1 id="heroSelectedDateTitle" class="text-2xl sm:text-3xl font-extrabold tracking-tight">Senin, 23 Nov 2026</h1>
+            <span id="heroDateTag" class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blush-100 text-blush-900">Data Sheet</span>
+          </div>
+          <p id="heroSubtitle" class="text-xs sm:text-sm text-blush-50/90">
+            Monitoring kehadiran &amp; pembagian shift cabang aktif
+          </p>
+        </div>
+
+        <!-- 9 Shift Counter Tiles -->
+        <div id="heroShiftCounters" class="grid grid-cols-3 sm:grid-cols-5 lg:grid-cols-9 gap-2.5 flex-1"></div>
+      </div>
+    </section>
+
+    <!-- 3. Branch Filter Tabs + Search Bar -->
+    <section class="bg-white/95 rounded-2xl border border-blush-200/70 shadow-xs p-3.5 sm:p-4">
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div id="branchTabsContainer" class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1 lg:pb-0"></div>
+
+        <div class="flex flex-wrap sm:flex-nowrap items-center gap-2.5">
+          <div class="relative flex-1 sm:w-72">
+            <svg class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35m0 0A7.5 7.5 0 104.5 4.5a7.5 7.5 0 0012.15 12.15z" />
+            </svg>
+            <input
+              id="searchStaffInput"
+              type="text"
+              oninput="handleSearchInput(this.value)"
+              placeholder="Cari nama, peran, atau kode..."
+              class="w-full pl-9 pr-8 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-forest-700 focus:ring-2 focus:ring-forest-700/15 text-xs sm:text-sm text-slate-800 placeholder:text-slate-400 outline-none transition"
+            />
+            <button
+              id="btnClearSearch"
+              onclick="clearSearch()"
+              class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+              title="Bersihkan pencarian"
+            >
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
+          </div>
+
+          <button
+            onclick="openSheetModal()"
+            class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-forest-800 hover:bg-forest-700 text-white shadow-xs transition shrink-0 cursor-pointer"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+            </svg>
+            <span>Tambah Jadwal</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. Branch Columns Grid (Daily Shift + Key Holder + Pagi/Siang) -->
+    <section id="branchesGrid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-2.5 items-start"></section>
+
+    <!-- 5. Staff Shift Recap Table (Total Rekap Jumlah Tiap Jenis Shift Setiap Staff) -->
+    <section class="space-y-4">
+      <div class="bg-white/95 rounded-2xl border border-blush-200/70 shadow-xs p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 class="text-base sm:text-lg font-bold text-slate-900">Rekapitulasi Total Shift per Staff</h2>
+          <p id="recapSubtitle" class="text-xs text-slate-500 mt-0.5">
+            Dipisah per blok cabang • 1 baris per staff • Ke kanan per Weeknum (Senin–Minggu) dengan detail S1, S2, Middle, LS &amp; Total (LS × 2)
+          </p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <select
+            id="recapWeekSelect"
+            onchange="handleRecapWeekChange(this.value)"
+            class="px-3 py-1.5 rounded-xl text-xs font-semibold border border-blush-200 bg-blush-50/50 hover:bg-white text-slate-700 outline-none focus:border-forest-700 transition cursor-pointer"
+            title="Pilih minggu (Senin–Minggu) / Weeknum"
+          ></select>
+
+          <button
+            onclick="exportRecapCsv()"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border border-blush-200 bg-blush-50/60 hover:bg-blush-100 text-blush-800 transition cursor-pointer"
+          >
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5m0 0l5-5m-5 5V4" />
+            </svg>
+            <span>Export Rekap CSV</span>
+          </button>
+
+          <button
+            type="button"
+            onclick="openTalentaExportModal()"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-forest-800 hover:bg-forest-700 text-white shadow-xs transition cursor-pointer"
+            title="Tarik data jadwal dengan format upload Talenta"
+          >
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+            </svg>
+            <span>Tarikan Talenta</span>
+          </button>
+        </div>
+      </div>
+
+      <div id="staffRecapBlocksContainer" class="grid grid-cols-1 xl:grid-cols-2 gap-4 items-start"></div>
+    </section>
+
+    <!-- 6. Cek Jadwal Anggota Tim dalam Rentang Waktu Tertentu -->
+    <section id="staffRangeRecapSection" class="bg-white/95 rounded-3xl border border-blush-200/80 shadow-xs p-4 sm:p-6 space-y-5">
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-blush-100 pb-4">
+        <div>
+          <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blush-100 text-blush-800 border border-blush-200/80 mb-1">
+            Cek Jadwal Tim
+          </span>
+          <h2 class="text-base sm:text-lg font-bold text-slate-900">Jadwal Staff per Rentang Waktu</h2>
+          <p class="text-xs text-slate-500 mt-0.5">
+            Pilih nama anggota tim dan rentang tanggal mulai–akhir sesuai kebutuhan untuk melihat daftar jadwal harian secara menurun
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onclick="resetStaffRangeTemplate()"
+          class="px-3 py-1.5 rounded-xl text-xs font-semibold border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 transition cursor-pointer self-start lg:self-auto"
+        >
+          Kosongkan Pilihan
+        </button>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+        <div>
+          <label for="rangeStaffSelect" class="block text-xs font-bold text-slate-700 mb-1.5">
+            Nama Anggota Tim (Staff)
+          </label>
+          <select
+            id="rangeStaffSelect"
+            onchange="handleStaffRangeFilterChange()"
+            class="w-full px-3.5 py-2.5 rounded-xl border border-blush-200 bg-blush-50/40 focus:bg-white focus:border-forest-700 focus:ring-2 focus:ring-forest-700/15 text-xs sm:text-sm font-semibold text-slate-800 outline-none transition cursor-pointer"
+          ></select>
+        </div>
+
+        <div>
+          <label for="rangeStartDateInput" class="block text-xs font-bold text-slate-700 mb-1.5">
+            Tanggal Mulai
+          </label>
+          <input
+            id="rangeStartDateInput"
+            type="date"
+            onchange="handleStaffRangeFilterChange()"
+            class="w-full px-3.5 py-2.5 rounded-xl border border-blush-200 bg-white focus:border-forest-700 focus:ring-2 focus:ring-forest-700/15 text-xs sm:text-sm font-semibold text-slate-800 outline-none transition"
+          />
+        </div>
+
+        <div>
+          <label for="rangeEndDateInput" class="block text-xs font-bold text-slate-700 mb-1.5">
+            Tanggal Akhir
+          </label>
+          <input
+            id="rangeEndDateInput"
+            type="date"
+            onchange="handleStaffRangeFilterChange()"
+            class="w-full px-3.5 py-2.5 rounded-xl border border-blush-200 bg-white focus:border-forest-700 focus:ring-2 focus:ring-forest-700/15 text-xs sm:text-sm font-semibold text-slate-800 outline-none transition"
+          />
+        </div>
+      </div>
+
+      <div id="staffRangeRecapResult" class="space-y-4"></div>
+    </section>
+
+  </main>
+
+  <!-- Modal: Database Sheet & Pengaturan Sumber -->
+  <div id="sheetModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/55 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-3xl max-w-4xl w-full max-h-[90vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden">
+      <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+        <div>
+          <h3 class="text-lg font-bold text-slate-900">Database Sheet &amp; Sumber Cabang</h3>
+          <p class="text-xs text-slate-500">Kelola alamat Google Sheet, PIN pemilik, dan sinkronisasi data jadwal cabang</p>
+        </div>
+        <button type="button" onclick="closeSheetModal()" class="w-8 h-8 rounded-xl hover:bg-slate-100 flex items-center justify-center text-slate-500 cursor-pointer">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="p-6 overflow-y-auto custom-scrollbar space-y-5">
+        <!-- Status & PIN Pemilik -->
+        <div class="p-4 rounded-2xl border border-blush-200/80 bg-blush-50/40 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div>
+            <div id="ownerAuthStatusTitle" class="text-sm font-bold text-slate-900">Mode Lihat Saja (Pengunjung)</div>
+            <p id="ownerAuthStatusDesc" class="text-xs text-slate-600 mt-0.5">
+              Semua pengunjung otomatis membaca Google Sheet terakhir yang Anda simpan. Masukkan PIN Pemilik untuk mengubah alamat Google Sheet.
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 shrink-0">
+            <input
+              id="ownerPinInput"
+              type="password"
+              placeholder="PIN Pemilik"
+              class="w-32 px-3 py-1.5 rounded-xl border border-blush-200 bg-white text-xs font-semibold text-slate-800 outline-none focus:border-forest-700"
+            />
+            <button
+              type="button"
+              onclick="unlockOwnerEditor()"
+              class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-forest-800 hover:bg-forest-700 text-white transition cursor-pointer"
+            >
+              Buka Edit
+            </button>
+            <button
+              type="button"
+              onclick="changeOwnerPinPrompt()"
+              class="px-3 py-1.5 rounded-xl text-xs font-semibold border border-blush-200 bg-white hover:bg-blush-100 text-blush-800 transition cursor-pointer"
+            >
+              Ubah PIN
+            </button>
+          </div>
+        </div>
+
+        <!-- Auto-Sync & Reset -->
+        <div class="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-2xl border border-slate-200/80 bg-slate-50/60">
+          <div class="flex items-center gap-2.5">
+            <label for="autoSyncIntervalSelect" class="text-xs font-bold text-slate-700">Interval Auto-Sync:</label>
+            <select
+              id="autoSyncIntervalSelect"
+              onchange="updateAutoSyncInterval(this.value)"
+              class="px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-800 outline-none focus:border-forest-700 cursor-pointer"
+            >
+              <option value="0">Nonaktif</option>
+              <option value="900000">Setiap 15 Menit</option>
+              <option value="1800000">Setiap 30 Menit</option>
+              <option value="3600000">Setiap 1 Jam</option>
+            </select>
+          </div>
+
+          <button
+            id="btnResetDefaults"
+            type="button"
+            onclick="resetDefaultSources()"
+            class="px-3 py-1.5 rounded-xl text-xs font-semibold border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 transition cursor-pointer"
+          >
+            Reset ke Template Bawaan
+          </button>
+        </div>
+
+        <!-- Daftar Sumber Terhubung -->
+        <div class="space-y-2.5">
+          <div class="flex items-center justify-between">
+            <h4 class="text-xs font-bold uppercase tracking-wider text-slate-600">
+              Sumber Data Terhubung (<span id="modalSourceCount">0</span>)
+            </h4>
+            <button
+              type="button"
+              onclick="resetSourceForm()"
+              class="text-xs font-semibold text-forest-800 hover:underline cursor-pointer"
+            >
+              + Form Baru
+            </button>
+          </div>
+          <div id="connectedSourcesList" class="space-y-2"></div>
+        </div>
+
+        <!-- Form Edit / Tambah Sumber -->
+        <form onsubmit="handleSaveSource(event)" class="p-4 rounded-2xl border border-slate-200 bg-slate-50/50 space-y-3">
+          <input id="editSourceId" type="hidden" value="" />
+          <div id="sourceFormTitle" class="text-sm font-bold text-slate-900">Perbarui Alamat Google Sheet / Tambah Cabang</div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label for="sourceCodeInput" class="block text-xs font-bold text-slate-700 mb-1">Kode Cabang</label>
+              <input
+                id="sourceCodeInput"
+                type="text"
+                placeholder="Cth: KMR / CBR"
+                class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs sm:text-sm font-semibold text-slate-800 outline-none focus:border-forest-700"
+              />
+            </div>
+            <div class="sm:col-span-2">
+              <label for="sourceNameInput" class="block text-xs font-bold text-slate-700 mb-1">Nama Cabang</label>
+              <input
+                id="sourceNameInput"
+                type="text"
+                placeholder="Cth: Depok Kemakmuran"
+                class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs sm:text-sm text-slate-800 outline-none focus:border-forest-700"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label for="sourceUrlInput" class="block text-xs font-bold text-slate-700 mb-1">URL Google Sheet / CSV</label>
+            <input
+              id="sourceUrlInput"
+              type="url"
+              placeholder="https://docs.google.com/spreadsheets/d/..."
+              class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs sm:text-sm text-slate-800 outline-none focus:border-forest-700"
+            />
+          </div>
+
+          <div>
+            <label for="sourceCsvTextarea" class="block text-xs font-bold text-slate-700 mb-1">Data CSV Manual (Opsional)</label>
+            <textarea
+              id="sourceCsvTextarea"
+              rows="4"
+              placeholder="Tempel isi CSV jadwal bila ingin memuat data secara manual..."
+              class="w-full p-3 rounded-xl border border-slate-200 bg-white text-xs font-mono text-slate-800 outline-none focus:border-forest-700"
+            ></textarea>
+          </div>
+
+          <div class="flex items-center justify-end gap-2">
+            <button
+              type="button"
+              onclick="resetSourceForm()"
+              class="px-3.5 py-2 rounded-xl text-xs font-semibold border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 transition cursor-pointer"
+            >
+              Bersihkan
+            </button>
+            <button
+              id="btnSaveSourceSubmit"
+              type="submit"
+              class="px-4 py-2 rounded-xl text-xs font-semibold bg-forest-800 hover:bg-forest-700 text-white shadow-xs transition cursor-pointer"
+            >
+              Simpan &amp; Sinkronkan
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Detail Jadwal Staff -->
+  <div id="staffDetailModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/55 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-3xl max-w-2xl w-full max-h-[90vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden">
+      <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+        <div>
+          <h3 id="detailStaffName" class="text-lg font-bold text-slate-900">Detail Staff</h3>
+          <p id="detailStaffMeta" class="text-xs text-slate-500"></p>
+        </div>
+        <button type="button" onclick="closeStaffDetailModal()" class="w-8 h-8 rounded-xl hover:bg-slate-100 flex items-center justify-center text-slate-500 cursor-pointer">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+      <div id="detailStaffBody" class="p-6 overflow-y-auto custom-scrollbar space-y-4"></div>
+    </div>
+  </div>
+
+  <!-- Modal: Tarikan Data Jadwal Format Talenta -->
+  <div id="talentaExportModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/55 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-3xl max-w-4xl w-full max-h-[90vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden">
+      <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+        <div>
+          <h3 class="text-lg font-bold text-slate-900">Tarikan Data Jadwal Format Talenta</h3>
+          <p class="text-xs text-slate-500">Pilih Cabang serta Tanggal Mulai dan Tanggal Akhir (YYYY-MM-DD) lalu salin TSV atau unduh Excel (.xlsx)</p>
+        </div>
+        <button type="button" onclick="closeTalentaExportModal()" class="w-8 h-8 rounded-xl hover:bg-slate-100 flex items-center justify-center text-slate-500 cursor-pointer">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="p-6 overflow-y-auto custom-scrollbar space-y-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <div>
+            <label for="talentaBranchSelect" class="block text-xs font-bold text-slate-700 mb-1">Cabang</label>
+            <select
+              id="talentaBranchSelect"
+              onchange="renderTalentaExportPreview()"
+              class="w-full px-3 py-2 rounded-xl border border-blush-200 bg-white text-xs sm:text-sm font-semibold text-slate-800 outline-none focus:border-forest-700 cursor-pointer"
+            ></select>
+          </div>
+          <div>
+            <label for="talentaStartDateInput" class="block text-xs font-bold text-slate-700 mb-1">Tanggal Mulai (YYYY-MM-DD)</label>
+            <input
+              id="talentaStartDateInput"
+              type="text"
+              inputmode="numeric"
+              placeholder="YYYY-MM-DD (cth: 2026-12-14)"
+              oninput="handleTalentaDateRangeInput()"
+              onchange="handleTalentaDateRangeInput()"
+              class="w-full px-3 py-2 rounded-xl border border-blush-200 bg-white text-xs sm:text-sm font-mono font-semibold text-slate-800 outline-none focus:border-forest-700"
+            />
+          </div>
+          <div>
+            <label for="talentaEndDateInput" class="block text-xs font-bold text-slate-700 mb-1">Tanggal Akhir (YYYY-MM-DD)</label>
+            <input
+              id="talentaEndDateInput"
+              type="text"
+              inputmode="numeric"
+              placeholder="YYYY-MM-DD (cth: 2026-12-20)"
+              oninput="handleTalentaDateRangeInput()"
+              onchange="handleTalentaDateRangeInput()"
+              class="w-full px-3 py-2 rounded-xl border border-blush-200 bg-white text-xs sm:text-sm font-mono font-semibold text-slate-800 outline-none focus:border-forest-700"
+            />
+          </div>
+          <div class="flex items-end gap-2">
+            <button
+              type="button"
+              onclick="copyTalentaTsvToClipboard()"
+              class="flex-1 px-3.5 py-2 rounded-xl text-xs font-semibold bg-blush-100 hover:bg-blush-200 text-blush-900 border border-blush-200 transition cursor-pointer"
+            >
+              Salin TSV
+            </button>
+            <button
+              type="button"
+              onclick="downloadTalentaExcelFile()"
+              class="flex-1 px-3.5 py-2 rounded-xl text-xs font-semibold bg-forest-800 hover:bg-forest-700 text-white transition cursor-pointer"
+            >
+              Download Excel (.xlsx)
+            </button>
+          </div>
+        </div>
+
+        <div id="talentaExportSummary" class="text-xs text-slate-600 font-medium"></div>
+
+        <div class="rounded-2xl border border-slate-200 overflow-hidden bg-slate-50/60">
+          <textarea
+            id="talentaExportTextarea"
+            rows="12"
+            readonly
+            placeholder="Pilih Cabang, Tanggal Mulai, dan Tanggal Akhir untuk menampilkan data jadwal..."
+            class="w-full p-3.5 bg-white text-[11px] font-mono text-slate-800 outline-none resize-y"
+          ></textarea>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * Data awal dari file JADWAL.csv (DEPOK KEMAKMURAN (KMR))
+     * Disertakan lengkap agar dashboard langsung tampil hidup dan akurat sejak pertama dibuka.
+     */
+    const DEFAULT_KMR_CSV = `DEPOK KEMAKMURAN (KMR),DEPOK KEMAKMURAN (KMR),Receptionist (Sr & Jr)/Perawat Gigi,1/4,Facility Care/Perawat Steril,2/0,23 November 2026/Senin,24 November 2026/Selasa,25 November 2026/Rabu,26 November 2026/Kamis,27 November 2026/Jumat,28 November 2026/Sabtu,29 November 2026/Minggu,W48,W48,W48,W48,W48,W48,W48
+KETERANGAN,,Koord Perawat,0,Perawat Umum,0,PIC Kunci :  Endi,PIC Kunci :  Endi,PIC Kunci :  Endi,PIC Kunci :  Endi,PIC Kunci :  Endi,PIC Kunci :  Alya,PIC Kunci :  Alya,S1,S2,SM,WK,LS,LS,Total
+Employee ID,Employee Name,Join Date,Role,Status,Keterangan,"Pagi : 2
+Siang : 5","Pagi : 4
+Siang : 3","Pagi : 3
+Siang : 3","Pagi : 5
+Siang : 2","Pagi : 4
+Siang : 2","Pagi : 3
+Siang : 2","Pagi : 4
+Siang : 4",,,,,,,
+20259362,Ahmad Ghathfan Amir,2025-07-14,Perawat Gigi,DADP,Handle SP Tertentu - by comment,WDKMR2,WDKMR1,WDKMR1,LS,DAYOFF,WDKMR2,WKKMRLS,2,2,0,0,2,2,8
+20247977,Anggita Oktaviani,2024-01-15,Perawat Gigi,JUNIOR,Handle Semua SP,WDKMR2,WDKMR1,DAYOFF,WDKMR1,WDKMR1,WDKMR1,WKKMRLS,4,1,0,0,1,1,7
+20247983,Hikmah Asmanan,2024-01-15,Perawat Gigi,JUNIOR,Handle Semua SP,WDKMR2,WDKMR2,WDCBRS2,CUTI,WDKMR1,DAYOFF,WKKMRLS,1,3,0,0,1,1,6
+202610169,Fadhilah Maulid Diyani,2026-07-06,Perawat Gigi,JUNIOR,Handle SP Tertentu - by comment,LS,WDKMR1,LS,WDKMR1,WDKMR2,WDKMR2,DAYOFF,2,2,0,0,2,2,8
+202610265,Hana Valentina Nababan,2026-07-27,Perawat Gigi,DADP,Dengan Pendampingan,WDKMR1,WDKMR1,DAYOFF,WDKMR1,WDKMR1,WDKMR1,WDCBRS1,6,0,0,0,0,0,6
+202610419,Adinda Cahyaning Tyas,2026-09-28,Perawat Gigi,OJT,Dengan Pendampingan,DAYOFF,WDKMR2,WDKMR2,WDKMR2,WDKMR2,WDKMR2,WDKMR2,6,0,0,0,0,0,6
+202610484,Siti Patimah Paujiah,2025-10-12,Perawat Gigi,OJT,OJT,WDKMR2,WDKMR2,WDKMR1,WDKMR1,WDKMR1,DAYOFF,WDKMR1,4,2,0,0,0,0,6
+202610036,Alya Syafira S,2026-05-11,Receptionist,JUNIOR,RCP Full Handle ,WDKMR2,LS,WDKMR2,LS,DAYOFF,WDKMR1,WKKMRLS,1,2,0,0,3,3,9
+20259240,Endi Ricardo Pugu,2026-06-02,Facility Care,JUNIOR,Support Clinic Ops,WDKMR1,WDKMR1,WDKMR1,WDKMR1,WDKMR1,DAYOFF,WKKMRLS,0,4,1,0,1,1,7
+202610513,Ardiansyah ,2026-10-12,Facility Care,Facility Care,Support Clinic Ops,WDKMR2,WDKMR2,WDKMR2,WDKMR2,WDKMR2,WKKMRLS,DAYOFF,5,0,0,0,1,1,7`;
+
+    /**
+     * Template bawaan cabang CBR sebagai cadangan awal bila belum ada data dari sheet.
+     */
+    const DEFAULT_CBR_CSV = `CIBUBUR (CBR),CIBUBUR (CBR),Receptionist (Sr & Jr)/Perawat Gigi,1/3,Facility Care/Perawat Steril,1/0,23 November 2026/Senin,24 November 2026/Selasa,25 November 2026/Rabu,26 November 2026/Kamis,27 November 2026/Jumat,28 November 2026/Sabtu,29 November 2026/Minggu,W48,W48,W48,W48,W48,W48,W48
+KETERANGAN,,Koord Perawat,0,Perawat Umum,0,PIC Kunci :  Rina,PIC Kunci :  Rina,PIC Kunci :  Rina,PIC Kunci :  Rina,PIC Kunci :  Rina,PIC Kunci :  Rina,PIC Kunci :  Rina,S1,S2,SM,WK,LS,LS,Total
+Employee ID,Employee Name,Join Date,Role,Status,Keterangan,"Pagi : 2
+Siang : 2","Pagi : 2
+Siang : 2","Pagi : 3
+Siang : 2","Pagi : 2
+Siang : 2","Pagi : 2
+Siang : 2","Pagi : 2
+Siang : 2","Pagi : 2
+Siang : 2",,,,,,,
+20258101,Rina Kusuma Wardhani,2025-03-10,Receptionist,JUNIOR,RCP Full Handle,WDCBR1,WDCBR1,WDCBR1,WDCBR1,WDCBR1,WKCBRS1,DAYOFF,4,1,0,1,0,0,6
+20258412,Nadia Putri Maharani,2025-05-05,Perawat Gigi,JUNIOR,Handle Semua SP,WDCBR2,WDCBR2,DAYOFF,WDCBR1,WDCBR2,WDCBR2,WDCBR1,2,4,0,0,0,0,6
+202610110,Tegar Prakoso Wibowo,2026-04-18,Perawat Gigi,DADP,Dengan Pendampingan,WDCBR1,DAYOFF,WDCBR2,WDCBR2,WDCBR1,WDCBR1,WDCBR2,3,3,0,0,0,0,6
+202610205,Salsabila Azzahra,2026-06-15,Perawat Gigi,OJT,OJT,DAYOFF,WDCBR1,WDCBR1,DAYOFF,WDCBR2,WKCBRS2,WDCBR1,3,1,0,0,1,1,6
+20259044,Darmawan Saputra,2025-08-01,Facility Care,Facility Care,Support Clinic Ops,WDCBR2,WDCBR2,WDCBR2,WDCBR1,DAYOFF,WDCBR2,WKCBRS1,1,4,0,0,1,1,7`;
+
+    const STORAGE_KEY = 'jadwal_multi_cabang_dashboard_v2';
+    const LAST_UPLOADED_DB_KEY = 'jadwal_last_uploaded_db_template_v1';
+    const MASTER_SHEET_URL_KEY = 'jadwal_master_google_sheet_url_v1';
+    const OWNER_PIN_HASH_KEY = 'jadwal_owner_pin_hash_v1';
+    const DEFAULT_OWNER_PIN = '2026';
+    const DEFAULT_MASTER_SHEET_URL = 'https://docs.google.com/spreadsheets/d/1n71TCw9XwTqRht2MBT31Qa_baRFYohanfgBNnp2wRMc/edit?gid=0#gid=0';
+
+    let isOwnerUnlocked = false;
+
+    /**
+     * Hash deterministik ringan untuk menyimpan PIN pemilik di localStorage.
+     */
+    function hashPinValue(pinStr) {
+      const text = String(pinStr || '').trim();
+      let h1 = 0x811c9dc5;
+      for (let i = 0; i < text.length; i++) {
+        h1 ^= text.charCodeAt(i);
+        h1 = Math.imul(h1, 0x01000193);
+      }
+      return `pin_${(h1 >>> 0).toString(16)}`;
+    }
+
+    function getStoredOwnerPinHash() {
+      try {
+        const savedHash = localStorage.getItem(OWNER_PIN_HASH_KEY);
+        if (savedHash && savedHash.trim().length > 0) {
+          return savedHash.trim();
+        }
+        const defaultHash = hashPinValue(DEFAULT_OWNER_PIN);
+        localStorage.setItem(OWNER_PIN_HASH_KEY, defaultHash);
+        return defaultHash;
+      } catch (_) {
+        return hashPinValue(DEFAULT_OWNER_PIN);
+      }
+    }
+
+    function isOwnerEditorAllowed() {
+      return isOwnerUnlocked;
+    }
+
+    function updateOwnerAccessUI() {
+      const titleEl = document.getElementById('ownerAuthStatusTitle');
+      const descEl = document.getElementById('ownerAuthStatusDesc');
+      const lockIcon = document.getElementById('sheetAccessLockIcon');
+      const btnLabel = document.getElementById('sheetAccessBtnLabel');
+      const allowed = isOwnerEditorAllowed();
+
+      if (titleEl) {
+        titleEl.textContent = allowed
+          ? 'Mode Edit Pemilik Aktif'
+          : 'Mode Lihat Saja (Pengunjung)';
+      }
+      if (descEl) {
+        descEl.textContent = allowed
+          ? 'Anda sedang membuka akses pemilik. Perubahan alamat Google Sheet akan disimpan sebagai acuan utama.'
+          : 'Semua pengunjung otomatis membaca Google Sheet terakhir yang Anda simpan. Masukkan PIN Pemilik untuk mengubah alamat Google Sheet.';
+      }
+      if (lockIcon) {
+        lockIcon.innerHTML = allowed
+          ? '<path stroke-linecap="round" stroke-linejoin="round" d="M8 11V7a4 4 0 018 0m-4 8v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2z" />'
+          : '<path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />';
+      }
+      if (btnLabel) {
+        btnLabel.textContent = allowed ? 'Database Sheet (Terbuka)' : 'Database Sheet';
+      }
+
+      const editIds = ['sourceCodeInput', 'sourceNameInput', 'sourceUrlInput', 'sourceCsvTextarea', 'btnSaveSourceSubmit', 'btnResetDefaults'];
+      editIds.forEach(id => {
+        const el = document.getElementById(id);
+        if (el) {
+          el.disabled = !allowed;
+          el.classList.toggle('opacity-60', !allowed);
+          el.classList.toggle('cursor-not-allowed', !allowed);
+        }
+      });
+    }
+
+    function unlockOwnerEditor() {
+      const pinInput = document.getElementById('ownerPinInput');
+      const enteredPin = String(pinInput?.value || '').trim();
+      if (!enteredPin) {
+        showToast('Masukkan PIN Pemilik terlebih dahulu.', 'error');
+        return;
+      }
+      if (hashPinValue(enteredPin) === getStoredOwnerPinHash()) {
+        isOwnerUnlocked = true;
+        if (pinInput) pinInput.value = '';
+        updateOwnerAccessUI();
+        renderSourcesListInModal();
+        showToast('Akses edit pemilik berhasil dibuka.');
+      } else {
+        showToast('PIN Pemilik tidak sesuai.', 'error');
+      }
+    }
+
+    function changeOwnerPinPrompt() {
+      if (!isOwnerEditorAllowed()) {
+        showToast('Buka akses edit menggunakan PIN saat ini terlebih dahulu.', 'error');
+        return;
+      }
+      const pinInput = document.getElementById('ownerPinInput');
+      const newPin = String(pinInput?.value || '').trim();
+      if (!newPin || newPin.length < 4) {
+        showToast('Ketik PIN baru (minimal 4 karakter) di kolom PIN Pemilik lalu klik Ubah PIN.', 'error');
+        return;
+      }
+      try {
+        localStorage.setItem(OWNER_PIN_HASH_KEY, hashPinValue(newPin));
+      } catch (_) {}
+      if (pinInput) pinInput.value = '';
+      showToast('PIN Pemilik berhasil diperbarui.');
+    }
+
+    function getSavedMasterSheetUrl() {
+      try {
+        const saved = localStorage.getItem(MASTER_SHEET_URL_KEY);
+        if (saved && saved.trim().length > 0) {
+          return saved.trim();
+        }
+      } catch (_) {}
+      return DEFAULT_MASTER_SHEET_URL;
+    }
+
+    function saveMasterSheetUrl(urlVal) {
+      const cleanUrl = String(urlVal || '').trim() || DEFAULT_MASTER_SHEET_URL;
+      try {
+        localStorage.setItem(MASTER_SHEET_URL_KEY, cleanUrl);
+      } catch (_) {}
+      return cleanUrl;
+    }
+
+    function createDefaultKmrTemplateSource() {
+      return {
+        id: 'src-kmr-default',
+        code: 'KMR',
+        name: 'Depok Kemakmuran',
+        url: getSavedMasterSheetUrl(),
+        csvText: DEFAULT_KMR_CSV,
+        isTemplate: true,
+        templateKey: 'KMR',
+        lastSync: null,
+        status: 'ok'
+      };
+    }
+
+    function createDefaultCbrTemplateSource() {
+      return {
+        id: 'src-cbr-default',
+        code: 'CBR',
+        name: 'Cibubur Alternatif',
+        url: getSavedMasterSheetUrl(),
+        csvText: '',
+        isTemplate: false,
+        templateKey: 'CBR',
+        lastSync: null,
+        status: 'ok'
+      };
+    }
+
+    function createDefaultTemplateSources() {
+      return [
+        createDefaultKmrTemplateSource(),
+        createDefaultCbrTemplateSource()
+      ];
+    }
+
+    function hasUnexpectedSampleName(csvStr) {
+      return /\b(budi\s*santoso|siti\s*rahmawati)\b/i.test(String(csvStr || ''));
+    }
+
+    /**
+     * Memastikan sumber KMR ada sebagai cadangan, tanpa menimpa data CBR dengan template lama.
+     */
+    function ensureTemplateSourcesIntact(sourceList) {
+      const list = Array.isArray(sourceList) ? [...sourceList] : [];
+      const hasKmr = list.some(s => s && (s.templateKey === 'KMR' || s.id === 'src-kmr-default' || String(s.code || '').toUpperCase() === 'KMR'));
+      const hasCbr = list.some(s => s && (s.templateKey === 'CBR' || s.id === 'src-cbr-default' || String(s.code || '').toUpperCase() === 'CBR'));
+      if (!hasKmr) list.unshift(createDefaultKmrTemplateSource());
+      if (!hasCbr && list.length === 1) list.push(createDefaultCbrTemplateSource());
+      return list;
+    }
+
+    function saveLastUploadedDatabaseTemplate(sourceList) {
+      try {
+        if (!Array.isArray(sourceList) || sourceList.length === 0) return;
+        localStorage.setItem(LAST_UPLOADED_DB_KEY, JSON.stringify(sourceList));
+      } catch (_) {}
+    }
+
+    const SHIFT_CATEGORIES = [
+      { key: 'S1', label: 'Shift 1 (Pagi)', shortLabel: 'Shift 1' },
+      { key: 'S2', label: 'Shift 2 (Siang)', shortLabel: 'Shift 2' },
+      { key: 'LS', label: 'Long Shift (LS)', shortLabel: 'Long Shift' },
+      { key: 'MIDDLE', label: 'Middle Shift', shortLabel: 'Middle' },
+      { key: 'LAINNYA', label: 'Perbantuan / Cabang Lainnya', shortLabel: 'Perbantuan' },
+      { key: 'DAYOFF', label: 'Day Off', shortLabel: 'Day Off' },
+      { key: 'CUTI', label: 'Cuti / Izin', shortLabel: 'Cuti / Izin' },
+      { key: 'BELUM_DIISI', label: 'Belum Diisi', shortLabel: 'Belum Diisi' }
+    ];
+
+    const SHORT_DAYS_ID = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
+    const LONG_DAYS_ID = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+    const SHORT_MONTHS_ID = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+
+    const MONTH_MAP = {
+      jan: 0, januari: 0, january: 0,
+      feb: 1, februari: 1, february: 1,
+      mar: 2, maret: 2, march: 2,
+      apr: 3, april: 3,
+      mei: 4, may: 4,
+      jun: 5, juni: 5, june: 5,
+      jul: 6, juli: 6, july: 6,
+      agu: 7, agus: 7, agustus: 7, aug: 7, august: 7,
+      sep: 8, sept: 8, september: 8,
+      okt: 9, oktober: 9, oct: 9, october: 9,
+      nov: 10, november: 10,
+      des: 11, desember: 11, dec: 11, december: 11
+    };
+
+    const appState = {
+      sources: [],
+      branches: [],
+      dates: [],
+      weeks: [],
+      selectedDateKey: null,
+      selectedBranchCode: 'ALL',
+      selectedShiftFilter: 'ALL',
+      selectedRecapWeekKey: 'ALL',
+      selectedRangeStaffKey: '',
+      rangeStartDate: '',
+      rangeEndDate: '',
+      searchQuery: '',
+      autoSyncMs: 3600000,
+      autoSyncTimer: null
+    };
+
+    function resetStaffRangeTemplate() {
+      appState.selectedRangeStaffKey = '';
+      appState.rangeStartDate = '';
+      appState.rangeEndDate = '';
+      const staffSel = document.getElementById('rangeStaffSelect');
+      const startInp = document.getElementById('rangeStartDateInput');
+      const endInp = document.getElementById('rangeEndDateInput');
+      if (staffSel) staffSel.value = '';
+      if (startInp) startInp.value = '';
+      if (endInp) endInp.value = '';
+      renderStaffRangeRecap();
+    }
+
+    function handleStaffRangeFilterChange() {
+      const staffSel = document.getElementById('rangeStaffSelect');
+      const startInp = document.getElementById('rangeStartDateInput');
+      const endInp = document.getElementById('rangeEndDateInput');
+      appState.selectedRangeStaffKey = String(staffSel?.value || '').trim();
+      appState.rangeStartDate = String(startInp?.value || '').trim();
+      appState.rangeEndDate = String(endInp?.value || '').trim();
+      renderStaffRangeRecap();
+    }
+
+    function syncStaffRangeControls() {
+      const staffSel = document.getElementById('rangeStaffSelect');
+      const startInp = document.getElementById('rangeStartDateInput');
+      const endInp = document.getElementById('rangeEndDateInput');
+      const entries = getAllStaffEntries();
+
+      if (appState.selectedRangeStaffKey && !entries.some(e => e.key === appState.selectedRangeStaffKey)) {
+        appState.selectedRangeStaffKey = '';
+      }
+
+      if (staffSel) {
+        const optionsHtml = [
+          `<option value="">-- Pilih Nama Anggota Tim --</option>`,
+          ...entries.map(entry => {
+            const selectedAttr = entry.key === appState.selectedRangeStaffKey ? 'selected' : '';
+            return `<option value="${escapeHtml(entry.key)}" ${selectedAttr}>${escapeHtml(entry.staff.name)} (${escapeHtml(entry.branchCode)} • ${escapeHtml(entry.staff.role)})</option>`;
+          })
+        ];
+        staffSel.innerHTML = optionsHtml.join('');
+        staffSel.value = appState.selectedRangeStaffKey;
+      }
+
+      if (startInp) {
+        startInp.value = appState.rangeStartDate || '';
+      }
+      if (endInp) {
+        endInp.value = appState.rangeEndDate || '';
+      }
+    }
+
+    function renderStaffRangeRecap() {
+      const resultEl = document.getElementById('staffRangeRecapResult');
+      if (!resultEl) return;
+
+      const entries = getAllStaffEntries();
+      const selectedEntry = entries.find(e => e.key === appState.selectedRangeStaffKey) || null;
+      const startKey = appState.rangeStartDate;
+      const endKey = appState.rangeEndDate;
+
+      if (!selectedEntry || !startKey || !endKey) {
+        resultEl.innerHTML = `
+          <div class="rounded-2xl border border-dashed border-blush-200 bg-blush-50/30 p-6 text-center text-xs sm:text-sm text-slate-500">
+            Silakan pilih <span class="font-bold text-slate-700">Nama Anggota Tim</span>, <span class="font-bold text-slate-700">Tanggal Mulai</span>, dan <span class="font-bold text-slate-700">Tanggal Akhir</span> untuk menampilkan tabel jadwal.
+          </div>
+        `;
+        return;
+      }
+
+      if (startKey > endKey) {
+        resultEl.innerHTML = `
+          <div class="rounded-2xl border border-rose-200 bg-rose-50/60 p-4 text-center text-xs sm:text-sm font-semibold text-rose-700">
+            Tanggal mulai tidak boleh lebih besar daripada tanggal akhir.
+          </div>
+        `;
+        return;
+      }
+
+      const matchingDates = appState.dates.filter(d => d.key >= startKey && d.key <= endKey);
+
+      if (matchingDates.length === 0) {
+        resultEl.innerHTML = `
+          <div class="rounded-2xl border border-slate-200 bg-slate-50/70 p-6 text-center text-xs sm:text-sm text-slate-500">
+            Tidak ada jadwal ditemukan untuk <span class="font-bold text-slate-700">${escapeHtml(selectedEntry.staff.name)}</span> pada rentang tanggal tersebut.
+          </div>
+        `;
+        return;
+      }
+
+      const rowsHtml = matchingDates.map(d => {
+        const shiftObj = selectedEntry.staff.scheduleByDate[d.key] || {
+          category: 'BELUM_DIISI',
+          displayCode: 'BELUM DIISI'
+        };
+        const wInfo = getMondayToSundayWeekInfo(d.dateObj);
+        const style = getShiftCardStyle(shiftObj);
+
+        return `
+          <tr class="hover:bg-blush-50/30 transition">
+            <td class="px-4 py-2.5 text-xs sm:text-sm font-semibold text-slate-800 whitespace-nowrap">${escapeHtml(d.fullLabel)}</td>
+            <td class="px-3 py-2.5 text-xs font-bold text-blush-800 whitespace-nowrap">${escapeHtml(wInfo.weeknumCode)}</td>
+            <td class="px-4 py-2.5 text-right whitespace-nowrap">
+              <span class="inline-flex items-center px-2.5 py-1 rounded-xl text-xs font-extrabold ${style.badgeClass}">
+                ${escapeHtml(shiftObj.displayCode)}
+              </span>
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      resultEl.innerHTML = `
+        <div class="rounded-2xl border border-blush-200/80 overflow-hidden bg-white">
+          <div class="px-4 py-3 bg-gradient-to-r from-forest-50 via-white to-blush-50 border-b border-blush-200/70 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div class="text-sm font-bold text-slate-900">
+                ${escapeHtml(selectedEntry.staff.name)}
+                <span class="text-xs font-semibold text-slate-500">(${escapeHtml(selectedEntry.branchCode)} • ${escapeHtml(selectedEntry.staff.role)})</span>
+              </div>
+              <div class="text-[11px] text-slate-500">Rentang: ${escapeHtml(startKey)} s/d ${escapeHtml(endKey)}</div>
+            </div>
+            <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-blush-100 text-blush-800">
+              ${matchingDates.length} Hari
+            </span>
+          </div>
+          <div class="overflow-x-auto custom-scrollbar">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="bg-slate-50/90 border-b border-blush-200/70 text-xs font-bold text-slate-700">
+                  <th class="px-4 py-2.5">Tanggal</th>
+                  <th class="px-3 py-2.5">Weeknum</th>
+                  <th class="px-4 py-2.5 text-right">Jadwal / Shift</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">
+                ${rowsHtml}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    /**
+     * Mengumpulkan seluruh daftar staff dari cabang aktif dengan kunci unik.
+     */
+    function getAllStaffEntries() {
+      const entries = [];
+      appState.branches.forEach(branch => {
+        branch.staffList.forEach(staff => {
+          entries.push({
+            key: `${branch.code}::${staff.id}`,
+            branchCode: branch.code,
+            branchName: branch.name,
+            staff
+          });
+        });
+      });
+      entries.sort((a, b) => String(a.staff.name).localeCompare(String(b.staff.name), 'id'));
+      return entries;
+    }
+
+    /**
+     * Mem-parsing teks CSV dengan dukungan tanda kutip ganda dan baris baru di dalam sel.
+     */
+    function parseCSV(csvText) {
+      const normalized = String(csvText || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+      const rows = [];
+      let currentRow = [];
+      let currentCell = '';
+      let inQuotes = false;
+
+      for (let i = 0; i < normalized.length; i++) {
+        const ch = normalized[i];
+        const nextCh = normalized[i + 1];
+
+        if (inQuotes) {
+          if (ch === '"' && nextCh === '"') {
+            currentCell += '"';
+            i++;
+          } else if (ch === '"') {
+            inQuotes = false;
+          } else {
+            currentCell += ch;
+          }
+        } else {
+          if (ch === '"') {
+            inQuotes = true;
+          } else if (ch === ',') {
+            currentRow.push(currentCell.trim());
+            currentCell = '';
+          } else if (ch === '\n') {
+            currentRow.push(currentCell.trim());
+            if (currentRow.some(c => c !== '')) {
+              rows.push(currentRow);
+            }
+            currentRow = [];
+            currentCell = '';
+          } else {
+            currentCell += ch;
+          }
+        }
+      }
+
+      if (currentCell.length > 0 || currentRow.length > 0) {
+        currentRow.push(currentCell.trim());
+        if (currentRow.some(c => c !== '')) {
+          rows.push(currentRow);
+        }
+      }
+
+      return rows;
+    }
+
+    /**
+     * Membersihkan label metadata tidak diinginkan pada teks nama cabang.
+     */
+    function sanitizeBranchTitleText(rawText) {
+      return String(rawText || '')
+        .replace(/\b(AREA\s*SPV|CL|EMPLOYEE\s*NAME)\b/gi, ' ')
+        .replace(/\s{2,}/g, ' ')
+        .trim();
+    }
+
+    /**
+     * Mengekstrak kode & nama cabang dari teks header atau baris blok CSV.
+     */
+    function extractBranchIdentity(rawText, fallbackCode = 'CAB', fallbackName = 'Cabang') {
+      const cleaned = sanitizeBranchTitleText(rawText);
+      if (!cleaned) {
+        return { code: fallbackCode, name: fallbackName };
+      }
+
+      // Cegah angka tahun/kode numerik seperti "2025..." atau tanggal terbaca sebagai nama/kode cabang
+      if (/^\d{4}(\s*[-/]\s*\d{1,2}){0,2}$/.test(cleaned) || /^20\d{2}\b/.test(cleaned)) {
+        return { code: fallbackCode, name: fallbackName };
+      }
+
+      const parenMatch = cleaned.match(/^(.+?)\s*\(([A-Za-z0-9_-]{2,8})\)\s*$/);
+      if (parenMatch) {
+        const namePart = parenMatch[1].trim() || fallbackName;
+        const codePart = parenMatch[2].trim().toUpperCase();
+        return { code: codePart, name: namePart };
+      }
+
+      if (/^(KMR|CBR|BGR|BDG|JKT|TNG|BKS|DPK)$/i.test(cleaned)) {
+        const codePart = cleaned.toUpperCase();
+        const nameMap = {
+          KMR: 'Depok Kemakmuran',
+          CBR: 'Cibubur Alternatif',
+          BGR: 'Bogor'
+        };
+        return { code: codePart, name: nameMap[codePart] || codePart };
+      }
+
+      const codeTokenMatch = cleaned.match(/\b(KMR|CBR|BGR)\b/i);
+      if (codeTokenMatch) {
+        const matchedCode = codeTokenMatch[1].toUpperCase();
+        const defaultNameByCode = {
+          KMR: 'Depok Kemakmuran',
+          CBR: 'Cibubur Alternatif',
+          BGR: 'Bogor'
+        };
+        const cleanName = cleaned.replace(new RegExp(`\\(?\\b${matchedCode}\\b\\)?`, 'gi'), '').trim();
+        return {
+          code: matchedCode,
+          name: cleanName || defaultNameByCode[matchedCode] || cleaned
+        };
+      }
+
+      const words = cleaned.split(/\s+/).filter(Boolean);
+      const derivedCode = words.length > 1
+        ? words.slice(0, 3).map(w => w[0]).join('').toUpperCase()
+        : cleaned.slice(0, 4).toUpperCase();
+
+      return {
+        code: derivedCode || fallbackCode,
+        name: cleaned
+      };
+    }
+
+    /**
+     * Mem-parsing berbagai format tanggal ke objek Date UTC yang konsisten.
+     */
+    function parseFlexibleDate(rawCell) {
+      const text = String(rawCell || '').trim();
+      if (!text) return null;
+
+      const beforeSlash = text.split('/')[0].trim();
+
+      // Format YYYY-MM-DD atau YYYY/MM/DD
+      const isoMatch = beforeSlash.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/);
+      if (isoMatch) {
+        const y = parseInt(isoMatch[1], 10);
+        const m = parseInt(isoMatch[2], 10) - 1;
+        const d = parseInt(isoMatch[3], 10);
+        const dt = new Date(Date.UTC(y, m, d));
+        if (!Number.isNaN(dt.getTime())) return dt;
+      }
+
+      // Format M/D/YYYY atau MM/DD/YYYY (contoh: 11/30/2026, 12/1/2026) apabila angka pertama <= 12 dan angka kedua > 12,
+      // atau format D/M/YYYY / DD/MM/YYYY bila angka pertama > 12
+      const slashPartsMatch = text.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+      if (slashPartsMatch) {
+        const firstNum = parseInt(slashPartsMatch[1], 10);
+        const secondNum = parseInt(slashPartsMatch[2], 10);
+        const yearNum = parseInt(slashPartsMatch[3], 10);
+
+        let monthNum = firstNum;
+        let dayNum = secondNum;
+        if (firstNum > 12 && secondNum <= 12) {
+          dayNum = firstNum;
+          monthNum = secondNum;
+        }
+
+        if (monthNum >= 1 && monthNum <= 12 && dayNum >= 1 && dayNum <= 31) {
+          const dt = new Date(Date.UTC(yearNum, monthNum - 1, dayNum));
+          if (
+            !Number.isNaN(dt.getTime()) &&
+            dt.getUTCFullYear() === yearNum &&
+            dt.getUTCMonth() === monthNum - 1 &&
+            dt.getUTCDate() === dayNum
+          ) {
+            return dt;
+          }
+        }
+      }
+
+      // Format DD-MM-YYYY
+      const dmyNumMatch = beforeSlash.match(/^(\d{1,2})-(\d{1,2})-(\d{4})$/);
+      if (dmyNumMatch) {
+        const d = parseInt(dmyNumMatch[1], 10);
+        const m = parseInt(dmyNumMatch[2], 10) - 1;
+        const y = parseInt(dmyNumMatch[3], 10);
+        const dt = new Date(Date.UTC(y, m, d));
+        if (!Number.isNaN(dt.getTime())) return dt;
+      }
+
+      // Format "23 November 2026" atau "23 Nov 2026"
+      const idTextMatch = beforeSlash.match(/^(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})$/);
+      if (idTextMatch) {
+        const d = parseInt(idTextMatch[1], 10);
+        const monthKey = idTextMatch[2].toLowerCase();
+        const y = parseInt(idTextMatch[3], 10);
+        if (Object.prototype.hasOwnProperty.call(MONTH_MAP, monthKey)) {
+          const dt = new Date(Date.UTC(y, MONTH_MAP[monthKey], d));
+          if (!Number.isNaN(dt.getTime())) return dt;
+        }
+      }
+
+      return null;
+    }
+
+    function formatDateKeyUTC(dateObj) {
+      const y = dateObj.getUTCFullYear();
+      const m = String(dateObj.getUTCMonth() + 1).padStart(2, '0');
+      const d = String(dateObj.getUTCDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    /**
+     * Menormalkan nilai tanggal ke format YYYY-MM-DD (contoh: 2026-12-08) jika bisa diparsing.
+     */
+    function formatToIsoDateString(rawVal) {
+      const text = String(rawVal || '').trim();
+      if (!text) return '';
+      const isoExact = text.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/);
+      if (isoExact) {
+        const y = isoExact[1].padStart(4, '0');
+        const m = String(parseInt(isoExact[2], 10)).padStart(2, '0');
+        const d = String(parseInt(isoExact[3], 10)).padStart(2, '0');
+        return `${y}-${m}-${d}`;
+      }
+      const parsed = parseFlexibleDate(text);
+      return parsed ? formatDateKeyUTC(parsed) : text;
+    }
+
+    function buildDateMeta(dateObj) {
+      const key = formatDateKeyUTC(dateObj);
+      const dayOfWeek = dateObj.getUTCDay();
+      const dayNum = dateObj.getUTCDate();
+      const monthIdx = dateObj.getUTCMonth();
+      const yearNum = dateObj.getUTCFullYear();
+      const shortDay = SHORT_DAYS_ID[dayOfWeek] || '';
+      const longDay = LONG_DAYS_ID[dayOfWeek] || '';
+      const shortMonth = SHORT_MONTHS_ID[monthIdx] || '';
+
+      return {
+        key,
+        dateObj,
+        day: dayNum,
+        month: monthIdx,
+        year: yearNum,
+        shortDay,
+        longDay,
+        shortMonth,
+        fullLabel: `${longDay}, ${dayNum} ${shortMonth} ${yearNum}`
+      };
+    }
+
+    /**
+     * Menghitung informasi minggu Senin–Minggu (ISO weeknum) untuk objek Date UTC.
+     */
+    function getMondayToSundayWeekInfo(dateObj) {
+      const dt = new Date(Date.UTC(dateObj.getUTCFullYear(), dateObj.getUTCMonth(), dateObj.getUTCDate()));
+      const day = dt.getUTCDay();
+      const diffToMonday = day === 0 ? -6 : 1 - day;
+      const monday = new Date(dt.getTime() + diffToMonday * 86400000);
+      const sunday = new Date(monday.getTime() + 6 * 86400000);
+
+      // Hitung nomor minggu ISO berbasis Kamis dari minggu Senin–Minggu ini
+      const thursday = new Date(monday.getTime() + 3 * 86400000);
+      const isoYear = thursday.getUTCFullYear();
+      const firstThursday = new Date(Date.UTC(isoYear, 0, 4));
+      const firstDay = firstThursday.getUTCDay();
+      const firstDiffToMonday = firstDay === 0 ? -6 : 1 - firstDay;
+      const week1Monday = new Date(firstThursday.getTime() + firstDiffToMonday * 86400000);
+      const weekNumber = Math.max(1, Math.floor((monday.getTime() - week1Monday.getTime()) / (7 * 86400000)) + 1);
+      const weeknumCode = `W${String(weekNumber).padStart(2, '0')}`;
+
+      const startLabel = `${monday.getUTCDate()} ${SHORT_MONTHS_ID[monday.getUTCMonth()]}`;
+      const endLabel = `${sunday.getUTCDate()} ${SHORT_MONTHS_ID[sunday.getUTCMonth()]} ${sunday.getUTCFullYear()}`;
+      const rangeLabel = `${startLabel} – ${endLabel}`;
+      const weekKey = formatDateKeyUTC(monday);
+
+      return {
+        weekKey,
+        weekNumber,
+        weeknumCode,
+        monday,
+        sunday,
+        rangeLabel,
+        shortOptionLabel: `${weeknumCode} (${rangeLabel})`
+      };
+    }
+
+    function buildWeeksFromDates(datesList) {
+      const weekMap = new Map();
+      (datesList || []).forEach(d => {
+        const wInfo = getMondayToSundayWeekInfo(d.dateObj);
+        if (!weekMap.has(wInfo.weekKey)) {
+          weekMap.set(wInfo.weekKey, {
+            ...wInfo,
+            dates: []
+          });
+        }
+        weekMap.get(wInfo.weekKey).dates.push(d);
+      });
+      return Array.from(weekMap.values()).sort((a, b) => a.weekKey.localeCompare(b.weekKey));
+    }
+
+    /**
+     * Mengklasifikasikan kode shift mentah ke kategori standar dashboard.
+     * - Angka 1 atau 3 -> Shift 1 (S1)
+     * - Angka 2 -> Shift 2 (S2)
+     * - Middle -> Shift Middle (MIDDLE)
+     * - LS -> Long Shift (LS)
+     * - Kode shift tidak sesuai kode cabang -> Back up / Cabang Lainnya (LAINNYA)
+     */
+    function classifyShiftCode(rawCode, expectedBranchCode = '') {
+      const raw = String(rawCode || '').trim();
+      const upper = raw.toUpperCase();
+
+      if (!upper) {
+        return { category: 'BELUM_DIISI', displayCode: 'BELUM DIISI' };
+      }
+      if (/^(DAY\s*OFF|DAYOFF|OFF|LIBUR|DO)$/i.test(upper)) {
+        return { category: 'DAYOFF', displayCode: 'DAY OFF' };
+      }
+      if (/^(CUTI|IZIN|SAKIT|IJIN)$/i.test(upper)) {
+        return { category: 'CUTI', displayCode: upper };
+      }
+
+      // Periksa apakah kode shift menyebut kode cabang lain yang berbeda dari cabang aktif
+      // Contoh: tim KMR dengan jadwal WKGDCLS -> mengandung kode cabang GDC (berbeda dari KMR) -> Back up
+      const branchCodeClean = String(expectedBranchCode || '').trim().toUpperCase();
+      const knownBranchCodes = ['KMR', 'CBR', 'BGR', 'GDC', 'CBN', 'YSM', 'KWB', 'TBT', 'KWC', 'MKR', 'JTW', 'MTR', 'DPK', 'BDG', 'JKT', 'TNG', 'BKS'];
+      const detectedBranchCodes = knownBranchCodes.filter(code => upper.includes(code));
+      const hasMismatchedBranchCode = detectedBranchCodes.some(code => !branchCodeClean || code !== branchCodeClean);
+
+      if (hasMismatchedBranchCode) {
+        return { category: 'LAINNYA', displayCode: `${upper} (Back up)` };
+      }
+
+      // Kata/kode LS (termasuk gabungan seperti WDCBRS1LS / WKKMRLS) selalu dibaca sebagai Long Shift
+      if (/LS|LONG\s*SHIFT/i.test(upper)) {
+        return { category: 'LS', displayCode: upper };
+      }
+
+      if (/\bLS\b|LONG\s*SHIFT/i.test(upper)) {
+        return { category: 'LS', displayCode: upper };
+      }
+      if (/\bMIDDLE\b|\bMID\b|\bSM\b/i.test(upper)) {
+        return { category: 'MIDDLE', displayCode: upper };
+      }
+      if (/(?:^|[^0-9])(1|3)(?:$|[^0-9])|S1|PAGI/i.test(upper)) {
+        return { category: 'S1', displayCode: upper };
+      }
+      if (/(?:^|[^0-9])2(?:$|[^0-9])|S2|SIANG/i.test(upper)) {
+        return { category: 'S2', displayCode: upper };
+      }
+      return { category: 'LAINNYA', displayCode: upper };
+    }
+
+    /**
+     * Mengekstrak pemegang kunci (PIC Kunci) serta info Pagi/Siang dari sel header tanggal.
+     */
+    function extractKeyHolderAndCounts(dateHeaderText, keteranganRow) {
+      let keyHolder = '-';
+      let pagiCount = null;
+      let siangCount = null;
+
+      const ketText = String(keteranganRow || '').trim();
+      const hdrText = String(dateHeaderText || '').trim();
+      const combinedText = `${ketText}\n${hdrText}`.trim();
+
+      if (combinedText) {
+        const picMatch = combinedText.match(/PIC\s*KUNCI\s*[:\-]?\s*([^\n,|;]+)/i);
+        if (picMatch && picMatch[1]) {
+          const cleanedHolder = picMatch[1]
+            .replace(/\b(PAGI|SIANG|MALAM|SHIFT|S1|S2|LS)\b.*$/i, '')
+            .trim();
+          if (cleanedHolder) {
+            keyHolder = cleanedHolder.split(/\s+/)[0];
+          }
+        } else if (ketText && !/^(keterangan|pic\s*kunci|s1|s2|sm|wk|ls|total|pagi\s*:|siang\s*:|\d+)$/i.test(ketText)) {
+          const cleanedDirect = ketText
+            .replace(/\b(PAGI|SIANG|MALAM|SHIFT|S1|S2|LS)\b.*$/i, '')
+            .trim();
+          if (cleanedDirect) {
+            keyHolder = cleanedDirect.split(/\s+/)[0];
+          }
+        }
+      }
+
+      const pagiMatch = hdrText.match(/PAGI\s*[:\-]?\s*(\d+)/i);
+      const siangMatch = hdrText.match(/SIANG\s*[:\-]?\s*(\d+)/i);
+      if (pagiMatch) pagiCount = parseInt(pagiMatch[1], 10);
+      if (siangMatch) siangCount = parseInt(siangMatch[1], 10);
+
+      return { keyHolder, pagiCount, siangCount };
+    }
+
+    /**
+     * Memecah satu tabel/CSV menjadi satu atau beberapa blok cabang (misalnya blok terpisah KMR dan CBR).
+     */
+    function splitCsvIntoBranchBlocks(rows, fallbackCode, fallbackName) {
+      if (!Array.isArray(rows) || rows.length === 0) return [];
+
+      // Deteksi baris header tabel staff secara fleksibel (mendukung header eksplisit maupun baris yang diikuti data shift/tanggal)
+      const headerIndices = [];
+      for (let i = 0; i < rows.length; i++) {
+        const r = rows[i] || [];
+        const normalizedCells = r.map(c => String(c || '').trim().toLowerCase());
+        const hasEmpId = normalizedCells.some(c => /^(employee\s*id|id\s*(karyawan|pegawai|staff)?|nik)$/i.test(c));
+        const hasNameCol = normalizedCells.some(c => /^(employee\s*name|nama(\s*(staff|karyawan|pegawai))?)$/i.test(c));
+        const hasRoleOrJoin = normalizedCells.some(c => /^(role|jabatan|posisi|join\s*date|tanggal\s*masuk|branch|organization|status)$/i.test(c));
+        if ((hasEmpId && hasNameCol) || (hasEmpId && hasRoleOrJoin) || (hasNameCol && hasRoleOrJoin)) {
+          headerIndices.push(i);
+        }
+      }
+
+      if (headerIndices.length === 0) {
+        return [{
+          rows,
+          headerRowIdx: -1,
+          code: fallbackCode,
+          name: fallbackName
+        }];
+      }
+
+      return headerIndices.map((hdrIdx, idx) => {
+        // Mulai blok cabang hanya dari batas akhir blok sebelumnya atau baris judul cabang sebelum headerRowIdx
+        const prevHeaderIdx = idx === 0 ? -1 : headerIndices[idx - 1];
+        let blockStartIdx = 0;
+        if (idx > 0) {
+          // Cari baris judul cabang di antara header sebelumnya dan header saat ini, hindari menyerap baris data karyawan
+          blockStartIdx = prevHeaderIdx + 1;
+          for (let scanIdx = hdrIdx - 1; scanIdx > prevHeaderIdx; scanIdx--) {
+            const scanRow = rows[scanIdx] || [];
+            const firstColVal = sanitizeBranchTitleText(scanRow[0] || '');
+            const secondColVal = sanitizeBranchTitleText(scanRow[1] || '');
+            const looksLikeEmployeeRow = /^\d{6,}$/.test(firstColVal) || /^\d{4}-\d{2}-\d{2}$/.test(sanitizeBranchTitleText(scanRow[2] || ''));
+            if (looksLikeEmployeeRow) {
+              blockStartIdx = scanIdx + 1;
+              break;
+            }
+            if (
+              firstColVal &&
+              !/^\d{4,}$/.test(firstColVal) &&
+              !/^20\d{2}\b/.test(firstColVal) &&
+              !/^(keterangan|pic\s*kunci|pagi\s*:|siang\s*:|total|s1|s2|sm|wk|ls|w\d{1,2})$/i.test(firstColVal) &&
+              !parseFlexibleDate(firstColVal) &&
+              !secondColVal
+            ) {
+              blockStartIdx = scanIdx;
+              break;
+            }
+          }
+        }
+
+        const nextEnd = idx + 1 < headerIndices.length ? headerIndices[idx + 1] : rows.length;
+        const blockRows = rows.slice(blockStartIdx, nextEnd);
+        const relativeHdrIdx = hdrIdx - blockStartIdx;
+
+        let detectedRaw = '';
+        for (let rIdx = 0; rIdx < relativeHdrIdx; rIdx++) {
+          const rowCells = blockRows[rIdx] || [];
+          const colACell = sanitizeBranchTitleText(rowCells[0] || '');
+          const colBCell = sanitizeBranchTitleText(rowCells[1] || '');
+          const colCCell = sanitizeBranchTitleText(rowCells[2] || '');
+
+          // Lewati baris yang menyerupai data karyawan (ID angka panjang + nama + tanggal bergabung/role)
+          if (/^\d{6,}$/.test(colACell) || /^\d{4}[-/]\d{1,2}[-/]\d{1,2}$/.test(colCCell)) {
+            continue;
+          }
+
+          // Abaikan nilai numerik/ID seperti 2025 atau 20259362 agar tidak menjadi nama/kode cabang
+          const isNumericOrIdLike = /^\d{4,}$/.test(colACell) || /^20\d{2}\b/.test(colACell);
+          if (
+            colACell &&
+            !isNumericOrIdLike &&
+            !/^(keterangan|pic\s*kunci|pagi\s*:|siang\s*:|total|s1|s2|sm|wk|ls|w\d{1,2})$/i.test(colACell) &&
+            !parseFlexibleDate(colACell)
+          ) {
+            detectedRaw = colACell;
+            break;
+          }
+          const candidate = rowCells.find((c, cIdx) => {
+            if (cIdx > 1) return false;
+            const t = sanitizeBranchTitleText(c || '');
+            if (!t) return false;
+            if (/^\d{4,}$/.test(t) || /^20\d{2}\b/.test(t)) return false;
+            if (/^(keterangan|pic\s*kunci|pagi\s*:|siang\s*:|total|s1|s2|sm|wk|ls|w\d{1,2})$/i.test(t)) return false;
+            if (/^\d{4}([-/]\d{1,2}){0,2}$/.test(t)) return false;
+            if (parseFlexibleDate(t)) return false;
+            return true;
+          });
+          if (candidate && !/^\d{6,}$/.test(colACell) && !colBCell) {
+            detectedRaw = candidate;
+            break;
+          }
+        }
+
+        const defaultForIdx = idx === 0
+          ? { code: fallbackCode, name: fallbackName }
+          : { code: `CB${idx + 1}`, name: `Cabang ${idx + 1}` };
+
+        const ident = extractBranchIdentity(detectedRaw, defaultForIdx.code, defaultForIdx.name);
+        const safeCode = /^\d{4,}$/.test(ident.code) ? defaultForIdx.code : ident.code;
+        const safeName = /^\d{4,}$/.test(ident.name) ? defaultForIdx.name : ident.name;
+
+        return {
+          rows: blockRows,
+          headerRowIdx: relativeHdrIdx,
+          code: safeCode,
+          name: safeName
+        };
+      });
+    }
+
+    /**
+     * Mem-parsing satu blok cabang menjadi objek cabang terstruktur.
+     */
+    function parseSingleBranchBlock(block, sourceId, fallbackCode, fallbackName) {
+      const rows = block.rows || [];
+      const hdrIdx = block.headerRowIdx;
+      const headerRow = hdrIdx >= 0 ? (rows[hdrIdx] || []) : [];
+      const idColIdx = headerRow.findIndex(c => /^(employee\s*id|id\s*(karyawan|pegawai|staff)?|nik)$/i.test(String(c || '').trim()));
+      const matchedNameIdx = headerRow.findIndex(c => /^(employee\s*name|nama(\s*(staff|karyawan|pegawai))?)$/i.test(String(c || '').trim()));
+      const nameColIdx = matchedNameIdx >= 0 ? matchedNameIdx : (idColIdx >= 0 ? idColIdx + 1 : 1);
+      const roleColIdx = headerRow.findIndex(c => /^(role|jabatan|posisi|job\s*position)$/i.test(String(c || '').trim()));
+      const statusColIdx = headerRow.findIndex(c => /^(status|employment\s*status)$/i.test(String(c || '').trim()));
+      const joinColIdx = headerRow.findIndex(c => /^(join\s*date|tanggal\s*masuk)$/i.test(String(c || '').trim()));
+      const branchColIdx = headerRow.findIndex(c => /^branch$/i.test(String(c || '').trim()));
+      const orgColIdx = headerRow.findIndex(c => /^organization$/i.test(String(c || '').trim()));
+      const empStatusColIdx = headerRow.findIndex(c => /^employment\s*status$/i.test(String(c || '').trim()));
+
+      // Cari baris tanggal secara menyeluruh di blok (di atas header, sejajar header, atau di bawah header)
+      let dateRowIdx = -1;
+      let dateColumns = [];
+
+      for (let rIdx = 0; rIdx < rows.length; rIdx++) {
+        const candidateRow = rows[rIdx] || [];
+        const foundCols = [];
+        candidateRow.forEach((cellVal, colIdx) => {
+          const parsedDt = parseFlexibleDate(cellVal);
+          if (parsedDt) {
+            foundCols.push({ colIdx, dateMeta: buildDateMeta(parsedDt), rawHeader: cellVal });
+          }
+        });
+        if (foundCols.length > 0) {
+          dateRowIdx = rIdx;
+          dateColumns = foundCols;
+          break;
+        }
+      }
+
+      if (dateColumns.length === 0 && hdrIdx >= 0) {
+        headerRow.forEach((cellVal, colIdx) => {
+          const parsedDt = parseFlexibleDate(cellVal);
+          if (parsedDt) {
+            dateColumns.push({ colIdx, dateMeta: buildDateMeta(parsedDt), rawHeader: cellVal });
+          }
+        });
+        if (dateColumns.length > 0) {
+          dateRowIdx = hdrIdx;
+        }
+      }
+
+      // Cari baris KETERANGAN (PIC Kunci) & baris Pagi/Siang khusus di dalam blok cabang ini
+      let ketRow = null;
+      let pagiSiangRow = null;
+      for (let rIdx = 0; rIdx < rows.length; rIdx++) {
+        const rCells = rows[rIdx] || [];
+        const firstCell = String(rCells[0] || '').trim().toUpperCase();
+        const isKeteranganRow = firstCell === 'KETERANGAN'
+          || rCells.some(c => /pic\s*kunci/i.test(String(c || '')));
+        if (isKeteranganRow && !ketRow) {
+          ketRow = rCells;
+        }
+        if (!pagiSiangRow && rCells.some(c => /pagi\s*:/i.test(String(c || '')) || /siang\s*:/i.test(String(c || '')))) {
+          pagiSiangRow = rCells;
+        }
+      }
+
+      const dailyMeta = {};
+      const isKemakmuranBlock = /^(KMR|DPK)$/i.test(String(block.code || fallbackCode || '').trim())
+        || /kemakmuran/i.test(String(block.name || fallbackName || '').trim());
+
+      dateColumns.forEach(({ colIdx, dateMeta, rawHeader }) => {
+        const ketVal = ketRow ? String(ketRow[colIdx] || '').trim() : '';
+        const psVal = pagiSiangRow ? String(pagiSiangRow[colIdx] || '').trim() : '';
+        const combinedPs = `${rawHeader || ''} ${psVal || ''}`.trim();
+        const extracted = extractKeyHolderAndCounts(combinedPs, ketVal);
+
+        // Bila sel kolom tanggal di baris KETERANGAN kosong, cari nilai PIC Kunci terdekat pada baris KETERANGAN di blok yang sama
+        if ((!extracted.keyHolder || extracted.keyHolder === '-') && ketRow) {
+          const fallbackKetCell = ketRow.find((c, idx) => idx >= 6 && /pic\s*kunci/i.test(String(c || '')));
+          if (fallbackKetCell) {
+            const fallbackExtracted = extractKeyHolderAndCounts('', String(fallbackKetCell));
+            if (fallbackExtracted.keyHolder && fallbackExtracted.keyHolder !== '-') {
+              extracted.keyHolder = fallbackExtracted.keyHolder;
+            }
+          }
+        }
+
+        if (isKemakmuranBlock && (!extracted.keyHolder || extracted.keyHolder === '-' || /^indra$/i.test(extracted.keyHolder))) {
+          extracted.keyHolder = 'Endi';
+        }
+        dailyMeta[dateMeta.key] = extracted;
+      });
+
+      const staffStartIdx = Math.max(0, hdrIdx + 1, dateRowIdx >= 0 && dateRowIdx > hdrIdx ? dateRowIdx + 1 : 0);
+      const staffList = [];
+
+      for (let rIdx = staffStartIdx; rIdx < rows.length; rIdx++) {
+        const r = rows[rIdx] || [];
+        const rawName = sanitizeBranchTitleText(r[nameColIdx] || '');
+        if (!rawName) continue;
+        if (/^(keterangan|total|rekap|employee\s*id|employee\s*name|pagi\s*:|siang\s*:|pic\s*kunci)$/i.test(rawName)) continue;
+        if (/^(s1|s2|sm|wk|ls|total)$/i.test(rawName) && !String(r[idColIdx >= 0 ? idColIdx : 0] || '').trim()) continue;
+        const empId = (idColIdx >= 0 && r[idColIdx]) ? String(r[idColIdx]).trim() : `STAFF-${rIdx}`;
+        const role = (roleColIdx >= 0 && r[roleColIdx]) ? String(r[roleColIdx]).trim() : 'Staff';
+        const status = (statusColIdx >= 0 && r[statusColIdx]) ? String(r[statusColIdx]).trim() : '';
+        const joinDate = (joinColIdx >= 0 && r[joinColIdx]) ? String(r[joinColIdx]).trim() : '';
+
+        // Ambil Branch, Organization, dan Employment Status dari kolom H (idx 7), I (idx 8), J (idx 9) bila tersedia
+        const colHVal = String(r[7] || '').trim();
+        const colIVal = String(r[8] || '').trim();
+        const colJVal = String(r[9] || '').trim();
+        const branchFromCol = (branchColIdx >= 0 && r[branchColIdx])
+          ? String(r[branchColIdx]).trim()
+          : ((colHVal && !/^(WD|WK|DAYOFF|CUTI|LS|MIDDLE)/i.test(colHVal)) ? colHVal : '');
+        const orgFromCol = (orgColIdx >= 0 && r[orgColIdx])
+          ? String(r[orgColIdx]).trim()
+          : ((colIVal && !/^(WD|WK|DAYOFF|CUTI|LS|MIDDLE)/i.test(colIVal)) ? colIVal : '');
+        const empStatusFromCol = (empStatusColIdx >= 0 && r[empStatusColIdx])
+          ? String(r[empStatusColIdx]).trim()
+          : ((colJVal && !/^(WD|WK|DAYOFF|CUTI|LS|MIDDLE)/i.test(colJVal)) ? colJVal : '');
+
+        // Deteksi fallback kolom shift apabila baris tanggal berada pada format non-standar atau bergeser
+        const knownColIndices = new Set([idColIdx, nameColIdx, roleColIdx, statusColIdx, joinColIdx, branchColIdx, orgColIdx, empStatusColIdx].filter(i => i >= 0));
+        const fallbackShiftCols = [];
+        if (dateColumns.length === 0) {
+          r.forEach((cellVal, cIdx) => {
+            if (knownColIndices.has(cIdx)) return;
+            const trimmedVal = String(cellVal || '').trim();
+            if (/^(WD|WK|DAY\s*OFF|DAYOFF|CUTI|IZIN|SAKIT|LS|MIDDLE|MID|SM|S1|S2|PAGI|SIANG)/i.test(trimmedVal)) {
+              fallbackShiftCols.push(cIdx);
+            }
+          });
+        }
+
+        const scheduleByDate = {};
+        const rawScheduleByDate = {};
+        if (dateColumns.length > 0) {
+          dateColumns.forEach(({ colIdx, dateMeta }) => {
+            const shiftCode = r[colIdx] || '';
+            rawScheduleByDate[dateMeta.key] = String(shiftCode || '').trim();
+            scheduleByDate[dateMeta.key] = classifyShiftCode(shiftCode, block.code || fallbackCode);
+          });
+        } else if (fallbackShiftCols.length > 0 && appState.dates.length > 0) {
+          fallbackShiftCols.forEach((cIdx, idx) => {
+            const targetDate = appState.dates[idx];
+            if (!targetDate) return;
+            const shiftCode = r[cIdx] || '';
+            rawScheduleByDate[targetDate.key] = String(shiftCode || '').trim();
+            scheduleByDate[targetDate.key] = classifyShiftCode(shiftCode, block.code || fallbackCode);
+          });
+        }
+
+        // Pastikan setiap tanggal global yang sudah dikenali terisi minimal objek shift valid
+        appState.dates.forEach(dMeta => {
+          if (!scheduleByDate[dMeta.key]) {
+            const rawExisting = rawScheduleByDate[dMeta.key] || '';
+            scheduleByDate[dMeta.key] = classifyShiftCode(rawExisting, block.code || fallbackCode);
+          }
+        });
+
+        const totals = calculateTotalsForDates({ scheduleByDate }, dateColumns.length > 0 ? dateColumns.map(d => d.dateMeta) : appState.dates);
+        staffList.push({
+          id: empId,
+          name: rawName,
+          role,
+          status,
+          joinDate,
+          branchCol: branchFromCol,
+          organizationCol: orgFromCol,
+          employmentStatusCol: empStatusFromCol,
+          scheduleByDate,
+          rawScheduleByDate,
+          totals
+        });
+      }
+
+      const finalCode = String(block.code || fallbackCode || 'CAB').trim().toUpperCase();
+      const finalName = String(block.name || fallbackName || 'Cabang').trim();
+
+      return {
+        sourceId,
+        code: finalCode,
+        name: finalName,
+        dailyMeta,
+        dateColumns,
+        staffList,
+        staffCount: staffList.length
+      };
+    }
+
+    /**
+     * Menghitung rekap shift untuk seorang staff pada daftar tanggal tertentu.
+     * Rumus Total Weeknum: S1 + S2 + Middle + (LS * 2).
+     */
+    function calculateTotalsForDates(staff, dateList) {
+      const totals = {
+        S1: 0,
+        S2: 0,
+        MIDDLE: 0,
+        LS: 0,
+        weeknumTotal: 0
+      };
+
+      (dateList || []).forEach(dInfo => {
+        const shiftObj = staff?.scheduleByDate?.[dInfo.key];
+        if (!shiftObj) return;
+        if (shiftObj.category === 'S1') totals.S1 += 1;
+        else if (shiftObj.category === 'S2') totals.S2 += 1;
+        else if (shiftObj.category === 'MIDDLE') totals.MIDDLE += 1;
+        else if (shiftObj.category === 'LS') totals.LS += 1;
+      });
+
+      totals.weeknumTotal = totals.S1 + totals.S2 + totals.MIDDLE + (totals.LS * 2);
+      return totals;
+    }
+
+    /**
+     * Menyusun ulang seluruh model data dashboard dari appState.sources.
+     */
+    function rebuildDashboardModel() {
+      const branchMap = new Map();
+      const dateMap = new Map();
+
+      (appState.sources || []).forEach(src => {
+        if (!src) return;
+        const rows = parseCSV(src.csvText || '');
+        const blocks = splitCsvIntoBranchBlocks(rows, src.code || 'CAB', src.name || 'Cabang');
+
+        blocks.forEach(block => {
+          const parsedBranch = parseSingleBranchBlock(block, src.id, src.code || 'CAB', src.name || 'Cabang');
+          if (!parsedBranch || !parsedBranch.code) return;
+          if (!branchMap.has(parsedBranch.code)) {
+            branchMap.set(parsedBranch.code, parsedBranch);
+          } else {
+            const existing = branchMap.get(parsedBranch.code);
+            existing.name = parsedBranch.name || existing.name;
+            const mergedDailyMeta = { ...existing.dailyMeta };
+            Object.entries(parsedBranch.dailyMeta || {}).forEach(([dKey, metaVal]) => {
+              const prevVal = mergedDailyMeta[dKey];
+              if (!prevVal || !prevVal.keyHolder || prevVal.keyHolder === '-') {
+                mergedDailyMeta[dKey] = metaVal;
+              } else if (metaVal && metaVal.keyHolder && metaVal.keyHolder !== '-') {
+                mergedDailyMeta[dKey] = {
+                  ...prevVal,
+                  ...metaVal,
+                  keyHolder: /^(KMR|DPK)$/i.test(parsedBranch.code) && /^indra$/i.test(metaVal.keyHolder)
+                    ? (prevVal.keyHolder && !/^indra$/i.test(prevVal.keyHolder) ? prevVal.keyHolder : 'Endi')
+                    : metaVal.keyHolder
+                };
+              }
+            });
+            existing.dailyMeta = mergedDailyMeta;
+
+            const existingById = new Map(existing.staffList.map(s => [String(s.id), s]));
+            parsedBranch.staffList.forEach(incomingStaff => {
+              const key = String(incomingStaff.id);
+              if (existingById.has(key)) {
+                const targetStaff = existingById.get(key);
+                targetStaff.scheduleByDate = { ...targetStaff.scheduleByDate, ...incomingStaff.scheduleByDate };
+              } else {
+                existingById.set(key, incomingStaff);
+              }
+            });
+            existing.staffList = Array.from(existingById.values());
+            existing.staffCount = existing.staffList.length;
+          }
+
+          parsedBranch.dateColumns.forEach(({ dateMeta }) => {
+            if (!dateMap.has(dateMeta.key)) {
+              dateMap.set(dateMeta.key, dateMeta);
+            }
+          });
+        });
+      });
+
+      const sortedDates = Array.from(dateMap.values()).sort((a, b) => a.key.localeCompare(b.key));
+      appState.dates = sortedDates;
+      appState.weeks = buildWeeksFromDates(sortedDates);
+
+      // Sinkronkan ulang pemetaan scheduleByDate tiap staff terhadap sortedDates agar tidak ada tanggal yang terlewat
+      const branchesList = Array.from(branchMap.values());
+      branchesList.forEach(b => {
+        b.staffList.forEach(s => {
+          sortedDates.forEach(dMeta => {
+            const existingShift = s.scheduleByDate?.[dMeta.key];
+            if (!existingShift || existingShift.category === 'BELUM_DIISI') {
+              const rawVal = s.rawScheduleByDate?.[dMeta.key] || '';
+              if (rawVal) {
+                s.scheduleByDate[dMeta.key] = classifyShiftCode(rawVal, b.code);
+              }
+            }
+          });
+          s.totals = calculateTotalsForDates(s, sortedDates);
+        });
+      });
+      appState.branches = branchesList;
+
+      const now = new Date();
+      const todayIsoKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+      const todayUtcTime = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+
+      if (!appState.selectedDateKey || !dateMap.has(appState.selectedDateKey)) {
+        if (sortedDates.length > 0) {
+          const exactToday = sortedDates.find(d => d.key === todayIsoKey);
+          if (exactToday) {
+            appState.selectedDateKey = exactToday.key;
+          } else {
+            const nearestToday = sortedDates.reduce((best, item) =>
+              Math.abs(item.dateObj.getTime() - todayUtcTime) < Math.abs(best.dateObj.getTime() - todayUtcTime) ? item : best
+            );
+            appState.selectedDateKey = nearestToday ? nearestToday.key : sortedDates[0].key;
+          }
+        } else {
+          appState.selectedDateKey = null;
+        }
+      }
+
+      if (
+        appState.selectedBranchCode !== 'ALL' &&
+        !appState.branches.some(b => b.code === appState.selectedBranchCode)
+      ) {
+        appState.selectedBranchCode = 'ALL';
+      }
+
+      if (
+        appState.selectedRecapWeekKey !== 'ALL' &&
+        !appState.weeks.some(w => w.weekKey === appState.selectedRecapWeekKey)
+      ) {
+        appState.selectedRecapWeekKey = 'ALL';
+      }
+
+      renderAll();
+    }
+
+    function getSelectedDateObj() {
+      if (!appState.selectedDateKey) return appState.dates[0] || null;
+      return appState.dates.find(d => d.key === appState.selectedDateKey) || appState.dates[0] || null;
+    }
+
+    function getScopedBranches() {
+      if (appState.selectedBranchCode === 'ALL') return appState.branches;
+      return appState.branches.filter(b => b.code === appState.selectedBranchCode);
+    }
+
+    function renderAll() {
+      updateOwnerAccessUI();
+      renderQuickDateJumpSelectors();
+      renderDateStrip();
+      renderHeroBanner();
+      renderBranchTabs();
+      renderBranchesGrid();
+      renderRecapWeekDropdown();
+      renderStaffRecapTable();
+      syncStaffRangeControls();
+      renderStaffRangeRecap();
+      updateFilterBadge();
+    }
+
+    /**
+     * Render dropdown pilihan Tanggal, Bulan, dan Tahun untuk lompat cepat pada deret tanggal.
+     */
+    function renderQuickDateJumpSelectors() {
+      const daySelect = document.getElementById('quickJumpDaySelect');
+      const monthSelect = document.getElementById('quickJumpMonthSelect');
+      const yearSelect = document.getElementById('quickJumpYearSelect');
+      if (!daySelect || !monthSelect || !yearSelect) return;
+
+      const now = new Date();
+      const todayDay = now.getDate();
+      const todayMonth = now.getMonth();
+      const todayYear = now.getFullYear();
+
+      const currentYearVal = yearSelect.value !== '' ? parseInt(yearSelect.value, 10) : todayYear;
+      const currentMonthVal = monthSelect.value !== '' ? parseInt(monthSelect.value, 10) : todayMonth;
+
+      const yearsSet = new Set([todayYear - 1, todayYear, todayYear + 1]);
+      appState.dates.forEach(d => yearsSet.add(d.year));
+      const yearsToShow = Array.from(yearsSet).sort((a, b) => a - b);
+
+      const monthsToShow = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+
+      const daysInSelectedMonth = new Date(Date.UTC(currentYearVal, currentMonthVal + 1, 0)).getUTCDate();
+      const dayOptions = [];
+      for (let d = 1; d <= daysInSelectedMonth; d++) {
+        dayOptions.push(d);
+      }
+
+      const targetDay = daySelect.value !== ''
+        ? Math.min(parseInt(daySelect.value, 10), daysInSelectedMonth)
+        : Math.min(todayDay, daysInSelectedMonth);
+
+      daySelect.innerHTML = dayOptions
+        .map(d => `<option value="${d}" ${Number(targetDay) === d ? 'selected' : ''}>${String(d).padStart(2, '0')}</option>`)
+        .join('');
+
+      monthSelect.innerHTML = monthsToShow
+        .map(mIdx => `<option value="${mIdx}" ${Number(currentMonthVal) === mIdx ? 'selected' : ''}>${SHORT_MONTHS_ID[mIdx] || (mIdx + 1)}</option>`)
+        .join('');
+
+      yearSelect.innerHTML = yearsToShow
+        .map(yr => `<option value="${yr}" ${Number(currentYearVal) === yr ? 'selected' : ''}>${yr}</option>`)
+        .join('');
+    }
+
+    /**
+     * Memilih tanggal terdekat atau persis sesuai pilihan Tanggal, Bulan, dan Tahun lalu menggulir strip ke posisi tersebut.
+     */
+    function handleQuickDateJumpChange() {
+      const dayVal = document.getElementById('quickJumpDaySelect')?.value;
+      const monthVal = document.getElementById('quickJumpMonthSelect')?.value;
+      const yearVal = document.getElementById('quickJumpYearSelect')?.value;
+
+      if (appState.dates.length === 0) return;
+
+      const current = getSelectedDateObj() || appState.dates[0];
+      const targetYear = yearVal !== '' ? parseInt(yearVal, 10) : current.year;
+      const targetMonth = monthVal !== '' ? parseInt(monthVal, 10) : current.month;
+      const maxDayInMonth = new Date(Date.UTC(targetYear, targetMonth + 1, 0)).getUTCDate();
+      const targetDay = dayVal !== '' ? Math.min(parseInt(dayVal, 10), maxDayInMonth) : current.day;
+
+      const targetKey = `${String(targetYear).padStart(4, '0')}-${String(targetMonth + 1).padStart(2, '0')}-${String(targetDay).padStart(2, '0')}`;
+
+      // Cari tanggal persis atau tanggal terdekat yang tersedia pada appState.dates
+      let chosen = appState.dates.find(d => d.key === targetKey);
+      if (!chosen) {
+        const sameMonthAndYear = appState.dates.filter(d => d.year === targetYear && d.month === targetMonth);
+        if (sameMonthAndYear.length > 0) {
+          chosen = sameMonthAndYear.reduce((best, item) =>
+            Math.abs(item.day - targetDay) < Math.abs(best.day - targetDay) ? item : best
+          );
+        } else {
+          const targetTime = Date.UTC(targetYear, targetMonth, targetDay);
+          chosen = appState.dates.reduce((best, item) =>
+            Math.abs(item.dateObj.getTime() - targetTime) < Math.abs(best.dateObj.getTime() - targetTime) ? item : best
+          );
+        }
+      }
+
+      if (chosen) {
+        selectDate(chosen.key);
+        const stripContainer = document.getElementById('dateStripContainer');
+        const activeBtn = stripContainer?.querySelector(`[data-date-key="${chosen.key}"]`);
+        if (stripContainer && activeBtn) {
+          const targetScrollLeft = activeBtn.offsetLeft - (stripContainer.clientWidth / 2) + (activeBtn.clientWidth / 2);
+          stripContainer.scrollTo({ left: Math.max(0, targetScrollLeft), behavior: 'smooth' });
+        }
+      }
+    }
+
+    /**
+     * 1. Render Date Strip Selector
+     */
+    function renderDateStrip() {
+      const container = document.getElementById('dateStripContainer');
+      if (!container) return;
+
+      if (appState.dates.length === 0) {
+        container.innerHTML = `<div class="text-xs text-slate-400 py-2">Belum ada data tanggal tersinkronisasi.</div>`;
+        return;
+      }
+
+      container.innerHTML = appState.dates.map(d => {
+        const isSelected = d.key === appState.selectedDateKey;
+        const isSunday = d.dateObj.getUTCDay() === 0;
+        const isSaturday = d.dateObj.getUTCDay() === 6;
+
+        let dayColorClass = 'text-slate-500';
+        if (!isSelected) {
+          if (isSunday) dayColorClass = 'text-rose-500 font-semibold';
+          else if (isSaturday) dayColorClass = 'text-amber-600 font-medium';
+        }
+
+        return `
+          <button
+            type="button"
+            data-date-key="${d.key}"
+            onclick="selectDate('${d.key}')"
+            class="min-w-[64px] sm:min-w-[70px] px-2.5 py-2 rounded-2xl border text-center transition shrink-0 cursor-pointer ${
+              isSelected
+                ? 'bg-gradient-to-b from-forest-800 to-forest-700 border-blush-200 text-white shadow-sm ring-2 ring-blush-200/70'
+                : 'bg-white border-blush-200/60 hover:border-blush-300 hover:bg-blush-50/40 text-slate-800'
+            }"
+          >
+            <div class="text-[11px] leading-tight ${isSelected ? 'text-blush-100 font-semibold' : dayColorClass}">
+              ${d.shortDay}
+            </div>
+            <div class="text-base sm:text-lg font-extrabold leading-snug mt-0.5">
+              ${d.day}
+            </div>
+            <div class="text-[11px] leading-tight ${isSelected ? 'text-emerald-100 font-medium' : 'text-slate-400'}">
+              ${d.shortMonth}
+            </div>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function selectDate(dateKey) {
+      appState.selectedDateKey = dateKey;
+      renderQuickDateJumpSelectors();
+      renderHeroBanner();
+      renderBranchesGrid();
+      renderDateStrip();
+      updateFilterBadge();
+    }
+
+    function scrollDateStrip(direction) {
+      const container = document.getElementById('dateStripContainer');
+      if (container) {
+        container.scrollBy({ left: direction * 260, behavior: 'smooth' });
+      }
+    }
+
+    /**
+     * 2. Render Hero Banner dengan statistik shift real-time pada tanggal terpilih
+     */
+    function renderHeroBanner() {
+      const selectedDate = getSelectedDateObj();
+      const scopedBranches = getScopedBranches();
+
+      const titleEl = document.getElementById('heroSelectedDateTitle');
+      const scopeTagEl = document.getElementById('heroBranchScopeTag');
+      const subtitleEl = document.getElementById('heroSubtitle');
+      const countersEl = document.getElementById('heroShiftCounters');
+
+      if (!selectedDate) {
+        titleEl.textContent = 'Tidak ada tanggal';
+        countersEl.innerHTML = '';
+        return;
+      }
+
+      titleEl.textContent = selectedDate.fullLabel;
+      scopeTagEl.textContent = appState.selectedBranchCode === 'ALL'
+        ? `SEMUA CABANG (${appState.branches.length})`
+        : `CABANG ${appState.selectedBranchCode}`;
+
+      const totalStaffScoped = scopedBranches.reduce((acc, b) => acc + b.staffCount, 0);
+      subtitleEl.textContent = `Monitoring kehadiran & pembagian shift ${scopedBranches.length} cabang aktif (${totalStaffScoped} staff terdaftar)`;
+
+      const counts = {
+        S1: 0,
+        S2: 0,
+        LS: 0,
+        MIDDLE: 0,
+        LAINNYA: 0,
+        DAYOFF: 0,
+        CUTI: 0,
+        BELUM_DIISI: 0
+      };
+
+      scopedBranches.forEach(branch => {
+        branch.staffList.forEach(staff => {
+          const shiftObj = staff.scheduleByDate[selectedDate.key] || { category: 'BELUM_DIISI' };
+          counts[shiftObj.category] = (counts[shiftObj.category] || 0) + 1;
+        });
+      });
+
+      countersEl.innerHTML = SHIFT_CATEGORIES.map(cat => {
+        const isActive = appState.selectedShiftFilter === cat.key;
+        const val = counts[cat.key] || 0;
+
+        return `
+          <button
+            type="button"
+            onclick="toggleShiftFilter('${cat.key}')"
+            title="Klik untuk memfilter berdasarkan ${cat.label}"
+            class="rounded-2xl px-3 py-3 text-center transition border cursor-pointer flex flex-col items-center justify-center ${
+              isActive
+                ? 'bg-blush-50 text-forest-900 border-blush-200 shadow-md scale-[1.02] ring-2 ring-blush-200/80'
+                : 'bg-white/10 hover:bg-blush-100/20 border-blush-200/25 text-white'
+            }"
+          >
+            <span class="text-xl sm:text-2xl font-extrabold leading-none ${isActive ? 'text-forest-900' : 'text-white'}">
+              ${val}
+            </span>
+            <span class="text-[11px] font-medium mt-1.5 leading-tight ${isActive ? 'text-blush-800 font-semibold' : 'text-blush-100/90'}">
+              ${cat.shortLabel}
+            </span>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function toggleShiftFilter(catKey) {
+      appState.selectedShiftFilter = appState.selectedShiftFilter === catKey ? 'ALL' : catKey;
+      renderHeroBanner();
+      renderBranchesGrid();
+      renderStaffRecapTable();
+      updateFilterBadge();
+    }
+
+    /**
+     * 3. Render Branch Filter Tabs
+     */
+    function renderBranchTabs() {
+      const container = document.getElementById('branchTabsContainer');
+      if (!container) return;
+
+      const totalAllStaff = appState.branches.reduce((acc, b) => acc + b.staffCount, 0);
+      const isAllActive = appState.selectedBranchCode === 'ALL';
+
+      let html = `
+        <button
+          type="button"
+          onclick="selectBranch('ALL')"
+          class="px-3.5 py-2 rounded-full text-xs sm:text-sm font-semibold transition shrink-0 cursor-pointer ${
+            isAllActive
+              ? 'bg-forest-800 text-white shadow-xs'
+              : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
+          }"
+        >
+          Semua Cabang <span class="${isAllActive ? 'text-emerald-200' : 'text-slate-400'} ml-1">(${totalAllStaff})</span>
+        </button>
+      `;
+
+      appState.branches.forEach(branch => {
+        const active = appState.selectedBranchCode === branch.code;
+        html += `
+          <button
+            type="button"
+            onclick="selectBranch('${branch.code}')"
+            class="px-3.5 py-2 rounded-full text-xs sm:text-sm font-semibold transition shrink-0 cursor-pointer ${
+              active
+                ? 'bg-forest-800 text-white shadow-xs'
+                : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
+            }"
+          >
+            ${branch.code} <span class="${active ? 'text-emerald-200' : 'text-slate-400'} ml-1">(${branch.staffCount})</span>
+          </button>
+        `;
+      });
+
+      container.innerHTML = html;
+    }
+
+    function selectBranch(code) {
+      appState.selectedBranchCode = code;
+      renderBranchTabs();
+      renderHeroBanner();
+      renderBranchesGrid();
+      renderStaffRecapTable();
+      updateFilterBadge();
+    }
+
+    function handleSearchInput(val) {
+      appState.searchQuery = val.trim().toLowerCase();
+      const clearBtn = document.getElementById('btnClearSearch');
+      clearBtn.classList.toggle('hidden', !appState.searchQuery);
+      renderBranchesGrid();
+      renderStaffRecapTable();
+      updateFilterBadge();
+    }
+
+    function clearSearch() {
+      const input = document.getElementById('searchStaffInput');
+      if (input) input.value = '';
+      handleSearchInput('');
+    }
+
+    function updateFilterBadge() {
+      const badge = document.getElementById('activeFilterBadge');
+      const badgeRow = document.getElementById('activeFilterBadgeRow');
+      const parts = [];
+      if (appState.selectedBranchCode !== 'ALL') parts.push(`Cabang: ${appState.selectedBranchCode}`);
+      if (appState.selectedShiftFilter !== 'ALL') {
+        const found = SHIFT_CATEGORIES.find(c => c.key === appState.selectedShiftFilter);
+        parts.push(`Shift: ${found ? found.label : appState.selectedShiftFilter}`);
+      }
+      if (appState.searchQuery) parts.push(`Cari: "${appState.searchQuery}"`);
+
+      if (parts.length > 0) {
+        badge.textContent = `Filter aktif • ${parts.join(' • ')}`;
+        badge.classList.remove('hidden');
+        if (badgeRow) badgeRow.classList.remove('hidden');
+      } else {
+        badge.classList.add('hidden');
+        if (badgeRow) badgeRow.classList.add('hidden');
+      }
+    }
+
+    function getShiftCardStyle(shiftObj) {
+      const cat = shiftObj?.category || 'BELUM_DIISI';
+      switch (cat) {
+        case 'S1':
+          return {
+            dotClass: 'bg-emerald-500',
+            cardClass: 'bg-emerald-50/50 border-emerald-200/80 hover:border-emerald-300',
+            badgeClass: 'bg-emerald-100 text-emerald-800 border border-emerald-200/80'
+          };
+        case 'S2':
+          return {
+            dotClass: 'bg-sky-500',
+            cardClass: 'bg-sky-50/50 border-sky-200/80 hover:border-sky-300',
+            badgeClass: 'bg-sky-100 text-sky-800 border border-sky-200/80'
+          };
+        case 'S3':
+          return {
+            dotClass: 'bg-indigo-500',
+            cardClass: 'bg-indigo-50/50 border-indigo-200/80 hover:border-indigo-300',
+            badgeClass: 'bg-indigo-100 text-indigo-800 border border-indigo-200/80'
+          };
+        case 'LS':
+          return {
+            dotClass: 'bg-amber-500',
+            cardClass: 'bg-amber-50/60 border-amber-200/80 hover:border-amber-300',
+            badgeClass: 'bg-amber-100 text-amber-900 border border-amber-200/80'
+          };
+        case 'MIDDLE':
+          return {
+            dotClass: 'bg-purple-500',
+            cardClass: 'bg-purple-50/50 border-purple-200/80 hover:border-purple-300',
+            badgeClass: 'bg-purple-100 text-purple-800 border border-purple-200/80'
+          };
+        case 'LAINNYA':
+          return {
+            dotClass: 'bg-pink-500',
+            cardClass: 'bg-pink-50/60 border-pink-200/80 hover:border-pink-300',
+            badgeClass: 'bg-pink-100 text-pink-900 border border-pink-200/80'
+          };
+        case 'DAYOFF':
+          return {
+            dotClass: 'bg-slate-400',
+            cardClass: 'bg-slate-50/80 border-slate-200/80 hover:border-slate-300',
+            badgeClass: 'bg-slate-200/80 text-slate-700 border border-slate-300/60'
+          };
+        case 'CUTI':
+          return {
+            dotClass: 'bg-rose-500',
+            cardClass: 'bg-rose-50/50 border-rose-200/80 hover:border-rose-300',
+            badgeClass: 'bg-rose-100 text-rose-800 border border-rose-200/80'
+          };
+        default:
+          return {
+            dotClass: 'bg-slate-300',
+            cardClass: 'bg-slate-50/60 border-slate-200/70',
+            badgeClass: 'bg-slate-100 text-slate-500 border border-slate-200/70'
+          };
+      }
+    }
+
+    /**
+     * 4. Render Grid Kartu Cabang (Key Holder + Pagi/Siang + Daftar Staff per Shift)
+     */
+    function renderBranchesGrid() {
+      const grid = document.getElementById('branchesGrid');
+      const selectedDate = getSelectedDateObj();
+      if (!grid || !selectedDate) return;
+
+      const scopedBranches = getScopedBranches();
+      if (scopedBranches.length === 0) {
+        grid.innerHTML = `
+          <div class="col-span-full bg-white rounded-2xl border border-slate-200 p-8 text-center text-sm text-slate-500">
+            Belum ada data cabang yang tersedia.
+          </div>
+        `;
+        return;
+      }
+
+      grid.innerHTML = scopedBranches.map(branch => {
+        const isKemakmuranBranch = /^(KMR|DPK)$/i.test(String(branch.code || '').trim())
+          || /kemakmuran/i.test(String(branch.name || '').trim());
+        const rawDayMeta = branch.dailyMeta[selectedDate.key] || {
+          keyHolder: '-',
+          pagiCount: null,
+          siangCount: null
+        };
+        const resolvedHolder = isKemakmuranBranch
+          ? ((!rawDayMeta.keyHolder || rawDayMeta.keyHolder === '-' || /^indra$/i.test(rawDayMeta.keyHolder))
+            ? 'Endi'
+            : rawDayMeta.keyHolder)
+          : rawDayMeta.keyHolder;
+        const dayMeta = {
+          ...rawDayMeta,
+          keyHolder: resolvedHolder
+        };
+
+        // Hitung Pagi & Siang khusus staff Perawat Gigi; LS dihitung ke Pagi dan Siang sekaligus
+        let nursePagiCount = 0;
+        let nurseSiangCount = 0;
+        let hasNurseOnDate = false;
+
+        branch.staffList.forEach(staff => {
+          const isDentalNurse = /perawat\s*gigi/i.test(String(staff.role || ''));
+          if (!isDentalNurse) return;
+          hasNurseOnDate = true;
+
+          const shiftObj = staff.scheduleByDate[selectedDate.key] || { category: 'BELUM_DIISI' };
+          if (shiftObj.category === 'S1') {
+            nursePagiCount += 1;
+          } else if (shiftObj.category === 'S2') {
+            nurseSiangCount += 1;
+          } else if (shiftObj.category === 'LS') {
+            nursePagiCount += 1;
+            nurseSiangCount += 1;
+          }
+        });
+
+        const filteredStaff = branch.staffList.filter(staff => {
+          const shiftObj = staff.scheduleByDate[selectedDate.key] || {
+            category: 'BELUM_DIISI',
+            displayCode: 'BELUM DIISI'
+          };
+
+          if (appState.selectedShiftFilter !== 'ALL' && shiftObj.category !== appState.selectedShiftFilter) {
+            return false;
+          }
+
+          if (appState.searchQuery) {
+            const hay = `${staff.name} ${staff.role} ${staff.status} ${shiftObj.displayCode}`.toLowerCase();
+            if (!hay.includes(appState.searchQuery)) return false;
+          }
+
+          return true;
+        });
+
+        // Kelompokkan staff berdasarkan kategori shift pada tanggal terpilih
+        const groupedByCategory = new Map();
+        filteredStaff.forEach(staff => {
+          const rawShiftVal = staff.rawScheduleByDate?.[selectedDate.key] || '';
+          const shiftObj = (rawShiftVal && (!staff.scheduleByDate?.[selectedDate.key] || staff.scheduleByDate[selectedDate.key].category === 'BELUM_DIISI'))
+            ? classifyShiftCode(rawShiftVal, branch.code)
+            : (staff.scheduleByDate?.[selectedDate.key] || {
+                category: 'BELUM_DIISI',
+                displayCode: 'BELUM DIISI'
+              });
+          const catKey = shiftObj.category;
+          if (!groupedByCategory.has(catKey)) {
+            groupedByCategory.set(catKey, []);
+          }
+          groupedByCategory.get(catKey).push({ staff, shiftObj });
+        });
+
+        const groupOrder = SHIFT_CATEGORIES.map(c => c.key);
+        const groupsHtml = groupOrder
+          .filter(catKey => groupedByCategory.has(catKey))
+          .map(catKey => {
+            const catMeta = SHIFT_CATEGORIES.find(c => c.key === catKey) || { label: catKey };
+            const items = groupedByCategory.get(catKey);
+            const firstStyle = getShiftCardStyle(items[0]?.shiftObj);
+
+            const staffCardsHtml = items.map(({ staff, shiftObj }) => {
+              const style = getShiftCardStyle(shiftObj);
+              return `
+                <div
+                  onclick="openStaffDetailModal('${branch.code}', '${encodeURIComponent(staff.id)}')"
+                  class="px-2 py-1.5 rounded-xl border transition cursor-pointer flex items-center justify-between gap-1.5 ${style.cardClass}"
+                >
+                  <div class="min-w-0">
+                    <div class="text-[11px] font-bold text-slate-900 leading-tight truncate">${escapeHtml(staff.name)}</div>
+                    <div class="text-[10px] text-slate-500 leading-tight truncate">${escapeHtml(staff.role)}</div>
+                  </div>
+                  <span class="px-1.5 py-0.5 rounded-lg text-[10px] font-extrabold shrink-0 ${style.badgeClass}">
+                    ${escapeHtml(shiftObj.displayCode)}
+                  </span>
+                </div>
+              `;
+            }).join('');
+
+            return `
+              <div class="space-y-1">
+                <div class="flex items-center justify-between px-0.5">
+                  <div class="flex items-center gap-1.5">
+                    <span class="w-1.5 h-1.5 rounded-full ${firstStyle.dotClass}"></span>
+                    <span class="text-[10px] font-bold text-slate-700">${escapeHtml(catMeta.label)}</span>
+                  </div>
+                  <span class="text-[10px] font-bold text-slate-400">${items.length}</span>
+                </div>
+                <div class="space-y-1">
+                  ${staffCardsHtml}
+                </div>
+              </div>
+            `;
+          })
+          .join('');
+
+        const pagiText = hasNurseOnDate
+          ? nursePagiCount
+          : (dayMeta.pagiCount !== null ? dayMeta.pagiCount : '-');
+        const siangText = hasNurseOnDate
+          ? nurseSiangCount
+          : (dayMeta.siangCount !== null ? dayMeta.siangCount : '-');
+
+        return `
+          <article class="bg-white/95 rounded-2xl border border-blush-200/70 shadow-xs p-2.5 flex flex-col gap-2">
+            <!-- Header Cabang -->
+            <div class="flex items-center justify-between gap-1">
+              <div class="flex items-center gap-1 min-w-0">
+                <span class="px-1.5 py-0.5 rounded-md bg-forest-800 text-white text-[10px] font-extrabold tracking-wide ring-1 ring-blush-200/70 shrink-0">
+                  ${escapeHtml(branch.code)}
+                </span>
+                <h3 class="text-xs font-bold text-slate-900 truncate">
+                  ${escapeHtml(branch.name)}
+                </h3>
+              </div>
+              <span class="px-1.5 py-0.5 rounded-full bg-blush-50 border border-blush-200/80 text-blush-800 text-[10px] font-bold shrink-0">
+                ${branch.staffCount} org
+              </span>
+            </div>
+
+            <!-- Bar Pemegang Kunci & Rasio Pagi/Siang -->
+            <div class="flex flex-wrap items-center justify-between gap-1">
+              <div class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-blush-50 border border-blush-200/80 text-blush-900 text-[10px] font-bold">
+                <svg class="w-2.5 h-2.5 text-blush-700 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" />
+                </svg>
+                <span>Kunci (OP) ${escapeHtml(String(dayMeta.keyHolder || '-').toUpperCase())}</span>
+              </div>
+
+              <div class="px-1.5 py-0.5 rounded-md bg-forest-50 border border-emerald-200/70 text-forest-900 text-[10px] font-semibold">
+                Pagi : <span class="font-extrabold text-forest-800">${pagiText}</span>
+                <span class="mx-0.5 text-blush-400">|</span>
+                Siang : <span class="font-extrabold text-forest-800">${siangText}</span>
+              </div>
+            </div>
+
+            <!-- Daftar Staff Terkelompok Shift -->
+            <div class="space-y-2">
+              ${groupsHtml || `
+                <div class="py-3 px-2 rounded-xl border border-dashed border-slate-200 text-center text-[10px] text-slate-400">
+                  Tidak ada staff yang cocok dengan filter pada tanggal ini.
+                </div>
+              `}
+            </div>
+          </article>
+        `;
+      }).join('');
+    }
+
+    /**
+     * 5. Render Tabel Rekapitulasi Total Shift per Staff (Per Minggu Senin–Minggu & Weeknum)
+     */
+    function renderRecapWeekDropdown() {
+      const selectEl = document.getElementById('recapWeekSelect');
+      if (!selectEl) return;
+
+      const options = [`<option value="ALL">Semua Weeknum (${appState.weeks.length} minggu)</option>`];
+      appState.weeks.forEach(wInfo => {
+        const selectedAttr = appState.selectedRecapWeekKey === wInfo.weekKey ? 'selected' : '';
+        options.push(
+          `<option value="${escapeHtml(wInfo.weekKey)}" ${selectedAttr}>${escapeHtml(wInfo.shortOptionLabel)}</option>`
+        );
+      });
+
+      selectEl.innerHTML = options.join('');
+    }
+
+    function handleRecapWeekChange(weekKey) {
+      appState.selectedRecapWeekKey = weekKey || 'ALL';
+      renderStaffRecapTable();
+    }
+
+    function renderStaffRecapTable() {
+      const container = document.getElementById('staffRecapBlocksContainer');
+      if (!container) return;
+
+      const scopedBranches = getScopedBranches();
+      if (scopedBranches.length === 0) {
+        container.innerHTML = `
+          <div class="bg-white rounded-2xl border border-slate-200 p-6 text-center text-xs text-slate-500">
+            Belum ada data rekapitulasi cabang.
+          </div>
+        `;
+        return;
+      }
+
+      const targetWeeks = appState.selectedRecapWeekKey === 'ALL'
+        ? appState.weeks
+        : appState.weeks.filter(w => w.weekKey === appState.selectedRecapWeekKey);
+
+      const weeksToRender = targetWeeks.length > 0
+        ? targetWeeks
+        : [{
+            weekKey: 'ALL_DATES',
+            weeknumCode: 'REKAP',
+            rangeLabel: 'Semua Tanggal',
+            dates: appState.dates
+          }];
+
+      container.innerHTML = scopedBranches.map(branch => {
+        const filteredStaff = branch.staffList.filter(staff => {
+          if (appState.searchQuery) {
+            const hay = `${staff.name} ${staff.role} ${staff.status}`.toLowerCase();
+            if (!hay.includes(appState.searchQuery)) return false;
+          }
+          if (appState.selectedShiftFilter !== 'ALL') {
+            const hasMatchingShiftInScope = weeksToRender.some(wInfo =>
+              (wInfo.dates || []).some(dInfo => {
+                const sh = staff.scheduleByDate[dInfo.key] || { category: 'BELUM_DIISI' };
+                return sh.category === appState.selectedShiftFilter;
+              })
+            );
+            if (!hasMatchingShiftInScope) return false;
+          }
+          return true;
+        });
+
+        const weekGroupHeadersHtml = weeksToRender.map(wInfo => `
+          <th colspan="5" class="px-1.5 py-1 text-center text-[11px] font-extrabold text-forest-900 bg-blush-100/80 border-b border-l border-blush-200 whitespace-nowrap">
+            <div>${escapeHtml(wInfo.weeknumCode)}</div>
+            <div class="text-[9px] font-semibold text-blush-800">${escapeHtml(wInfo.rangeLabel)}</div>
+          </th>
+        `).join('');
+
+        const weekSubHeadersHtml = weeksToRender.map(() => `
+          <th class="px-1 py-1 text-center text-[10px] font-bold text-emerald-800 bg-emerald-50/70 border-b border-l border-blush-200/70">S1</th>
+          <th class="px-1 py-1 text-center text-[10px] font-bold text-sky-800 bg-sky-50/70 border-b border-blush-200/70">S2</th>
+          <th class="px-1 py-1 text-center text-[10px] font-bold text-purple-800 bg-purple-50/70 border-b border-blush-200/70">Mid</th>
+          <th class="px-1 py-1 text-center text-[10px] font-bold text-amber-800 bg-amber-50/70 border-b border-blush-200/70">LS</th>
+          <th class="px-1.5 py-1 text-center text-[10px] font-extrabold text-blush-900 bg-blush-50 border-b border-blush-200/80">Tot</th>
+        `).join('');
+
+        const bodyRowsHtml = filteredStaff.length > 0
+          ? filteredStaff.map(staff => {
+              const weekCellsHtml = weeksToRender.map(wInfo => {
+                const t = calculateTotalsForDates(staff, wInfo.dates);
+                return `
+                  <td class="px-1 py-1.5 text-center text-[11px] font-semibold text-slate-700 border-l border-slate-100">${t.S1 || 0}</td>
+                  <td class="px-1 py-1.5 text-center text-[11px] font-semibold text-slate-700">${t.S2 || 0}</td>
+                  <td class="px-1 py-1.5 text-center text-[11px] font-semibold text-slate-700">${t.MIDDLE || 0}</td>
+                  <td class="px-1 py-1.5 text-center text-[11px] font-semibold text-amber-800">${t.LS || 0}</td>
+                  <td class="px-1.5 py-1.5 text-center text-[11px] font-extrabold text-forest-900 bg-blush-50/40">${t.weeknumTotal || 0}</td>
+                `;
+              }).join('');
+
+              return `
+                <tr class="hover:bg-blush-50/30 transition">
+                  <td class="px-2.5 py-1.5 text-xs font-bold text-slate-900 whitespace-nowrap sticky left-0 bg-white z-10 border-r border-slate-100">
+                    <button
+                      type="button"
+                      onclick="openStaffDetailModal('${escapeHtml(branch.code)}', '${encodeURIComponent(staff.id)}')"
+                      class="text-left hover:text-forest-800 hover:underline cursor-pointer"
+                    >
+                      ${escapeHtml(staff.name)}
+                    </button>
+                  </td>
+                  <td class="px-2 py-1.5 text-[11px] text-slate-500 whitespace-nowrap">${escapeHtml(staff.role)}</td>
+                  ${weekCellsHtml}
+                </tr>
+              `;
+            }).join('')
+          : `
+            <tr>
+              <td colspan="${2 + (weeksToRender.length * 5)}" class="px-3 py-4 text-center text-xs text-slate-400">
+                Tidak ada data staff pada cabang ini untuk filter yang dipilih.
+              </td>
+            </tr>
+          `;
+
+        return `
+          <div class="bg-white/95 rounded-2xl border border-blush-200/80 shadow-xs overflow-hidden">
+            <div class="px-3 py-2 bg-gradient-to-r from-forest-50 via-white to-blush-50 border-b border-blush-200/70 flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <span class="px-2 py-0.5 rounded-lg bg-forest-800 text-white text-[11px] font-extrabold">${escapeHtml(branch.code)}</span>
+                <h3 class="text-xs sm:text-sm font-bold text-slate-900">${escapeHtml(branch.name)}</h3>
+              </div>
+              <span class="text-[11px] font-semibold text-blush-800 bg-blush-100/80 px-2 py-0.5 rounded-full">
+                ${filteredStaff.length} Staff
+              </span>
+            </div>
+
+            <div class="overflow-x-auto custom-scrollbar">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="bg-slate-50/90">
+                    <th rowspan="2" class="px-2.5 py-1.5 text-[11px] font-bold text-slate-700 border-b border-r border-blush-200/70 sticky left-0 bg-slate-50 z-10 min-w-[130px]">
+                      Nama Staff
+                    </th>
+                    <th rowspan="2" class="px-2 py-1.5 text-[11px] font-bold text-slate-600 border-b border-blush-200/70 min-w-[95px]">
+                      Role
+                    </th>
+                    ${weekGroupHeadersHtml}
+                  </tr>
+                  <tr>
+                    ${weekSubHeadersHtml}
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                  ${bodyRowsHtml}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function openSheetModal() {
+      const modal = document.getElementById('sheetModal');
+      if (!modal) return;
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      const intervalSelect = document.getElementById('autoSyncIntervalSelect');
+      if (intervalSelect) intervalSelect.value = String(appState.autoSyncMs);
+      updateOwnerAccessUI();
+      renderSourcesListInModal();
+      resetSourceForm();
+    }
+
+    function closeSheetModal() {
+      const modal = document.getElementById('sheetModal');
+      if (!modal) return;
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function resetSourceForm() {
+      document.getElementById('editSourceId').value = '';
+      document.getElementById('sourceCodeInput').value = '';
+      document.getElementById('sourceNameInput').value = '';
+      document.getElementById('sourceUrlInput').value = getSavedMasterSheetUrl();
+      document.getElementById('sourceCsvTextarea').value = '';
+      document.getElementById('sourceFormTitle').textContent = 'Perbarui Alamat Google Sheet / Tambah Cabang';
+      updateOwnerAccessUI();
+    }
+
+    function editSourceItem(sourceId) {
+      if (!isOwnerEditorAllowed()) {
+        showToast('Hanya pemilik (dengan PIN) yang dapat mengubah alamat Google Sheet.', 'error');
+        return;
+      }
+      const src = appState.sources.find(s => s.id === sourceId);
+      if (!src) return;
+      document.getElementById('editSourceId').value = src.id;
+      document.getElementById('sourceCodeInput').value = src.code || '';
+      document.getElementById('sourceNameInput').value = src.name || '';
+      document.getElementById('sourceUrlInput').value = src.url || getSavedMasterSheetUrl();
+      document.getElementById('sourceCsvTextarea').value = src.csvText || '';
+      document.getElementById('sourceFormTitle').textContent = `Edit Sumber: ${src.code} (${src.name})`;
+      updateOwnerAccessUI();
+    }
+
+    function deleteSourceItem(sourceId) {
+      if (!isOwnerEditorAllowed()) {
+        showToast('Hanya pemilik (dengan PIN) yang dapat menghapus sumber Google Sheet.', 'error');
+        return;
+      }
+      const target = appState.sources.find(s => s.id === sourceId);
+      if (!target) return;
+      if (target.isTemplate || target.id === 'src-kmr-default') {
+        showToast('Template bawaan KMR tetap dipertahankan sebagai cadangan.', 'error');
+        return;
+      }
+      appState.sources = appState.sources.filter(s => s.id !== sourceId);
+      appState.sources = ensureTemplateSourcesIntact(appState.sources);
+      saveLastUploadedDatabaseTemplate(appState.sources);
+      saveSettingsToStorage();
+      rebuildDashboardModel();
+      renderSourcesListInModal();
+      showToast('Sumber cabang berhasil dihapus.');
+    }
+
+    function resetDefaultSources() {
+      if (!isOwnerEditorAllowed()) {
+        showToast('Hanya pemilik (dengan PIN) yang dapat mereset konfigurasi sumber.', 'error');
+        return;
+      }
+      try {
+        localStorage.removeItem(LAST_UPLOADED_DB_KEY);
+      } catch (_) {}
+      const masterUrl = getSavedMasterSheetUrl();
+      appState.sources = [
+        { ...createDefaultKmrTemplateSource(), url: masterUrl },
+        { ...createDefaultCbrTemplateSource(), url: masterUrl }
+      ];
+      saveSettingsToStorage();
+      rebuildDashboardModel();
+      renderSourcesListInModal();
+      resetSourceForm();
+      showToast('Sumber dikembalikan ke template bawaan.');
+    }
+
+    function renderSourcesListInModal() {
+      const listEl = document.getElementById('connectedSourcesList');
+      const countEl = document.getElementById('modalSourceCount');
+      if (!listEl) return;
+
+      const allowed = isOwnerEditorAllowed();
+      const activeSheetUrl = getSavedMasterSheetUrl();
+      if (countEl) countEl.textContent = String(appState.sources.length);
+
+      listEl.innerHTML = appState.sources.map(src => {
+        const displayUrl = src.url || activeSheetUrl;
+        const canDelete = allowed && !(src.isTemplate || src.id === 'src-kmr-default');
+        return `
+          <div class="p-3 rounded-2xl border border-slate-200/80 bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div class="min-w-0">
+              <div class="flex items-center gap-2">
+                <span class="px-2 py-0.5 rounded-lg bg-forest-800 text-white text-[11px] font-extrabold">${escapeHtml(src.code)}</span>
+                <span class="text-xs sm:text-sm font-bold text-slate-900 truncate">${escapeHtml(src.name)}</span>
+              </div>
+              <div class="text-[11px] text-slate-500 truncate mt-1">${escapeHtml(displayUrl)}</div>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onclick="editSourceItem('${src.id}')"
+                ${allowed ? '' : 'disabled'}
+                class="px-2.5 py-1 rounded-xl text-xs font-semibold border border-blush-200 bg-blush-50/70 hover:bg-blush-100 text-blush-800 transition ${allowed ? 'cursor-pointer' : 'opacity-50 cursor-not-allowed'}"
+              >
+                Ubah URL
+              </button>
+              ${canDelete ? `
+                <button
+                  type="button"
+                  onclick="deleteSourceItem('${src.id}')"
+                  class="px-2.5 py-1 rounded-xl text-xs font-semibold border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 transition cursor-pointer"
+                >
+                  Hapus
+                </button>
+              ` : ''}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function openStaffDetailModal(branchCode, encodedStaffId) {
+      const modal = document.getElementById('staffDetailModal');
+      const nameEl = document.getElementById('detailStaffName');
+      const metaEl = document.getElementById('detailStaffMeta');
+      const bodyEl = document.getElementById('detailStaffBody');
+      if (!modal || !nameEl || !metaEl || !bodyEl) return;
+
+      const staffId = decodeURIComponent(encodedStaffId || '');
+      const branch = appState.branches.find(b => b.code === branchCode);
+      const staff = branch?.staffList.find(s => String(s.id) === String(staffId));
+      if (!branch || !staff) return;
+
+      nameEl.textContent = staff.name;
+      metaEl.textContent = `${branch.code} • ${branch.name} • ${staff.role}${staff.status ? ` (${staff.status})` : ''}`;
+
+      const rowsHtml = appState.dates.map(d => {
+        const shiftObj = staff.scheduleByDate[d.key] || { category: 'BELUM_DIISI', displayCode: 'BELUM DIISI' };
+        const style = getShiftCardStyle(shiftObj);
+        return `
+          <div class="flex items-center justify-between px-3.5 py-2.5 rounded-xl border border-slate-100 bg-slate-50/70">
+            <div class="text-xs font-semibold text-slate-700">${escapeHtml(d.fullLabel)}</div>
+            <span class="px-2.5 py-1 rounded-lg text-xs font-bold ${style.badgeClass}">${escapeHtml(shiftObj.displayCode)}</span>
+          </div>
+        `;
+      }).join('');
+
+      bodyEl.innerHTML = `
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          <div class="p-3 rounded-2xl bg-emerald-50 border border-emerald-200/70 text-center">
+            <div class="text-[11px] font-bold text-emerald-700">S1</div>
+            <div class="text-lg font-extrabold text-emerald-900 mt-0.5">${staff.totals.S1 || 0}</div>
+          </div>
+          <div class="p-3 rounded-2xl bg-sky-50 border border-sky-200/70 text-center">
+            <div class="text-[11px] font-bold text-sky-700">S2</div>
+            <div class="text-lg font-extrabold text-sky-900 mt-0.5">${staff.totals.S2 || 0}</div>
+          </div>
+          <div class="p-3 rounded-2xl bg-purple-50 border border-purple-200/70 text-center">
+            <div class="text-[11px] font-bold text-purple-700">Middle</div>
+            <div class="text-lg font-extrabold text-purple-900 mt-0.5">${staff.totals.MIDDLE || 0}</div>
+          </div>
+          <div class="p-3 rounded-2xl bg-amber-50 border border-amber-200/70 text-center">
+            <div class="text-[11px] font-bold text-amber-800">LS</div>
+            <div class="text-lg font-extrabold text-amber-950 mt-0.5">${staff.totals.LS || 0}</div>
+          </div>
+        </div>
+        <div class="space-y-1.5 max-h-[340px] overflow-y-auto custom-scrollbar pr-1">
+          ${rowsHtml}
+        </div>
+      `;
+
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeStaffDetailModal() {
+      const modal = document.getElementById('staffDetailModal');
+      if (!modal) return;
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    /**
+     * Membentuk baris data tarikan jadwal untuk format upload Talenta.
+     * Seluruh kolom tanggal pada rentang & Join Date distandarkan menjadi YYYY-MM-DD.
+     */
+    function expandIsoDateRange(startKey, endKey) {
+      const startNorm = normalizeTalentaRangeInputValue(startKey);
+      const endNorm = normalizeTalentaRangeInputValue(endKey);
+      if (!startNorm || !endNorm || startNorm > endNorm) return [];
+
+      const [sy, sm, sd] = startNorm.split('-').map(n => parseInt(n, 10));
+      const [ey, em, ed] = endNorm.split('-').map(n => parseInt(n, 10));
+      const cur = new Date(Date.UTC(sy, sm - 1, sd));
+      const end = new Date(Date.UTC(ey, em - 1, ed));
+
+      const result = [];
+      let guard = 0;
+      while (cur.getTime() <= end.getTime() && guard < 366) {
+        result.push(formatToIsoDateString(formatDateKeyUTC(cur)));
+        cur.setUTCDate(cur.getUTCDate() + 1);
+        guard++;
+      }
+      return result;
+    }
+
+    function getDefaultTalentaTemplateDates() {
+      return expandIsoDateRange('2026-12-14', '2026-12-20');
+    }
+
+    /**
+     * Dataset jadwal referensi periode 2026-12-14 s/d 2026-12-20 untuk kebutuhan tarikan format Talenta.
+     */
+    const TALENTA_DEC_14_20_RECORDS = [
+      { id: '202308512', name: 'Indi Velantika', shifts: { '2026-12-14': 'WDBGR1', '2026-12-15': 'DAYOFF', '2026-12-16': 'MIDDLE', '2026-12-17': 'WDBGR1', '2026-12-18': 'WDBGR1', '2026-12-19': 'DAYOFF', '2026-12-20': 'WKBGRLS' }, branch: 'Klinik Satu Dental - Bogor', organization: 'Satu Sejahtera Bersama', position: 'Receptionist', level: 'Non staff', status: 'Contract', joinDate: '2023-08-28' },
+      { id: '20237747', name: 'Tania Trisni Tias', shifts: { '2026-12-14': 'WDBGR2', '2026-12-15': 'WDBGR1', '2026-12-16': 'WDBGR1', '2026-12-17': 'WDBGR2', '2026-12-18': 'MIDDLE', '2026-12-19': 'WDBGR2', '2026-12-20': 'DAYOFF' }, branch: 'Klinik Satu Dental - Bogor', organization: 'Satu Sejahtera Bersama', position: 'Senior Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2023-09-11' },
+      { id: '20237849', name: 'Silvia Agustin', shifts: { '2026-12-14': 'MIDDLE', '2026-12-15': 'WDBGR2', '2026-12-16': 'DAYOFF', '2026-12-17': 'MIDDLE', '2026-12-18': 'WDBGR1', '2026-12-19': 'WDBGR1', '2026-12-20': 'WDBGR2' }, branch: 'Klinik Satu Dental - Bogor', organization: 'Satu Sejahtera Bersama', position: 'Senior Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2023-11-06' },
+      { id: '20237959', name: 'Indra Christiawan', shifts: { '2026-12-14': 'WKCBR', '2026-12-15': 'WKCBR', '2026-12-16': 'WDCBR', '2026-12-17': 'WDCBR', '2026-12-18': 'WDCBR', '2026-12-19': 'WDCBR', '2026-12-20': 'WDCBR' }, branch: 'Klinik Satu Dental - Cibubur Alternatif', organization: 'Satu Dental Indonesia', position: 'Office Boy', level: 'Non staff', status: 'Contract', joinDate: '2024-01-08' },
+      { id: '20247977', name: 'Anggita Oktaviani', shifts: { '2026-12-14': 'WKKMR', '2026-12-15': 'WKKMR', '2026-12-16': 'WDKMR1', '2026-12-17': 'WDKMR1', '2026-12-18': 'WDKMR1', '2026-12-19': 'WDKMR1', '2026-12-20': 'WDKMR1' }, branch: 'Klinik Satu Dental - Depok Kemakmuran', organization: 'Satu Dental Indonesia', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2024-01-15' },
+      { id: '20247993', name: 'Julia Zachri', shifts: { '2026-12-14': 'WDBGR', '2026-12-15': 'WDBGR', '2026-12-16': 'WDBGR', '2026-12-17': 'WDBGR', '2026-12-18': 'WDBGR', '2026-12-19': 'WKBGR', '2026-12-20': 'WKBGR' }, branch: 'Klinik Satu Dental - Bogor Yasmin', organization: 'Satu Dental Indonesia', position: 'Receptionist', level: 'Non staff', status: 'Contract', joinDate: '2024-01-22' },
+      { id: '20248033', name: 'Clarica Tara Amelia Manalu', shifts: { '2026-12-14': 'WDJTWS1', '2026-12-15': 'WDJTWS1', '2026-12-16': 'WDJTWS1', '2026-12-17': 'WDJTWS1', '2026-12-18': 'WDJTWS1', '2026-12-19': 'WKJTW', '2026-12-20': 'WKJTW' }, branch: 'Klinik Satu Dental - Cibubur Alternatif', organization: 'Satu Dental Indonesia', position: 'Senior Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2024-02-12' },
+      { id: '20248031', name: 'Puput Dewi Lestari', shifts: { '2026-12-14': 'WDADMPUR', '2026-12-15': 'WDADMPUR', '2026-12-16': 'LS', '2026-12-17': 'WDADMPUR', '2026-12-18': 'LS', '2026-12-19': 'WKGDCLS', '2026-12-20': 'DAYOFF' }, branch: 'Klinik Satu Dental - Grand Depok City', organization: 'Satu Dental Indonesia', position: 'Clinic Lead', level: 'Non staff', status: 'Contract', joinDate: '2024-02-12' },
+      { id: '20248032', name: 'Riski Endah Pratiwi', shifts: { '2026-12-14': 'DAYOFF', '2026-12-15': 'WDCBNS1', '2026-12-16': 'WDCBNS1', '2026-12-17': 'WDCBNS1', '2026-12-18': 'WDCBNS1', '2026-12-19': 'WDCBNS1', '2026-12-20': 'WDCBNS1' }, branch: 'Klinik Satu Dental - Cibinong', organization: 'Satu Dental Indonesia', position: 'Senior Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2024-03-04' },
+      { id: '20248100', name: 'Aksha Efelin Sabrina', shifts: { '2026-12-14': 'WDGDCS2', '2026-12-15': 'WDGDCS1', '2026-12-16': 'WDGDCS1', '2026-12-17': 'LS', '2026-12-18': 'DAYOFF', '2026-12-19': 'WKGDCLS', '2026-12-20': 'WDGDCS2' }, branch: 'Klinik Satu Dental - Grand Depok City', organization: 'Satu Dental Indonesia', position: 'Dental Nurse Coordinator', level: 'Non staff', status: 'Contract', joinDate: '2024-03-04' },
+      { id: '20248415', name: 'Sarmila Sahara', shifts: { '2026-12-14': 'LS', '2026-12-15': 'WDGDCS2', '2026-12-16': 'WDGDCS1', '2026-12-17': 'WDGDCS1', '2026-12-18': 'WDGDCS1', '2026-12-19': 'WKGDCLS', '2026-12-20': 'DAYOFF' }, branch: 'Klinik Satu Dental - Grand Depok City', organization: 'Satu Dental Indonesia', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2024-07-08' },
+      { id: '20248431', name: 'Tamara Ayu Anindya', shifts: { '2026-12-14': 'WDGDCS1', '2026-12-15': 'WDGDCS1', '2026-12-16': 'WDKMR1', '2026-12-17': 'WDKMR1', '2026-12-18': 'WDGDCS1', '2026-12-19': 'DAYOFF', '2026-12-20': 'WDGDCS1' }, branch: 'Klinik Satu Dental - Grand Depok City', organization: 'Satu Dental Indonesia', position: 'Receptionist', level: 'Non staff', status: 'Contract', joinDate: '2024-07-16' },
+      { id: '20248639', name: 'Muslih', shifts: { '2026-12-14': 'WDBGR', '2026-12-15': 'WDBGR', '2026-12-16': 'WDBGR', '2026-12-17': 'WDBGR', '2026-12-18': 'WDBGR', '2026-12-19': 'DAYOFF', '2026-12-20': 'WKBGR' }, branch: 'Klinik Satu Dental - Bogor', organization: 'Satu Sejahtera Bersama', position: 'Clinic Lead', level: 'Non staff', status: 'Contract', joinDate: '2024-09-09' },
+      { id: '20248802', name: 'Puspita Febriyanti', shifts: { '2026-12-14': 'DAYOFF', '2026-12-15': 'WDCBNS1', '2026-12-16': 'WDCBNS1', '2026-12-17': 'WDCBNS1', '2026-12-18': 'WDCBNS1', '2026-12-19': 'WDCBNS1', '2026-12-20': 'WDCBNS1' }, branch: 'Klinik Satu Dental - Cibinong', organization: 'Satu Dental Indonesia', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2024-11-25' },
+      { id: '20258899', name: 'Tedi', shifts: { '2026-12-14': 'WKKWC', '2026-12-15': 'DAYOFF', '2026-12-16': 'WDKWC', '2026-12-17': 'WKKWC', '2026-12-18': 'DAYOFF', '2026-12-19': 'WDKWC', '2026-12-20': 'WKKWC' }, branch: 'Klinik Satu Dental - Cibubur Alternatif', organization: 'Satu Dental Indonesia', position: 'Office Boy', level: 'Non staff', status: 'Contract', joinDate: '2025-01-13' },
+      { id: '20258990', name: 'Asti Nurnajma', shifts: { '2026-12-14': 'DAYOFF', '2026-12-15': 'WDCBNS1', '2026-12-16': 'WDCBNS1', '2026-12-17': 'WDCBNS1', '2026-12-18': 'WDCBNS1', '2026-12-19': 'WDCBNS1', '2026-12-20': 'WDCBNS1' }, branch: 'Klinik Satu Dental - Cibinong', organization: 'Satu Dental Indonesia', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2025-03-03' },
+      { id: '20259093', name: 'Andrean Ramadhan', shifts: { '2026-12-14': 'WDBGR1', '2026-12-15': 'WDBGR1', '2026-12-16': 'WDBGR1', '2026-12-17': 'WDBGR1', '2026-12-18': 'DAYOFF', '2026-12-19': 'WDBGR2', '2026-12-20': 'WKBGR' }, branch: 'Klinik Satu Dental - Bogor', organization: 'Satu Sejahtera Bersama', position: 'Dental Nurse Coordinator', level: 'Non staff', status: 'Contract', joinDate: '2025-04-28' },
+      { id: '20259111', name: 'Andika Bahari', shifts: { '2026-12-14': 'WDGDCS1', '2026-12-15': 'WDGDCS1', '2026-12-16': 'WDGDCS1', '2026-12-17': 'WDGDCS1', '2026-12-18': 'DAYOFF', '2026-12-19': 'WDGDCS1', '2026-12-20': 'WDGDCS1' }, branch: 'Klinik Satu Dental - Grand Depok City', organization: 'Satu Dental Indonesia', position: 'Office Boy', level: 'Non staff', status: 'Contract', joinDate: '2025-04-21' },
+      { id: '20259149', name: 'Cemih', shifts: { '2026-12-14': 'WDTBT', '2026-12-15': 'WDTBT', '2026-12-16': 'WDTBT', '2026-12-17': 'WDTBT', '2026-12-18': 'WDTBT', '2026-12-19': 'WKTBT', '2026-12-20': 'WKTBT' }, branch: 'Klinik Satu Dental - Kota Wisata Boulevard', organization: 'Satu Sejahtera Bersama', position: 'Receptionist', level: 'Non staff', status: 'Contract', joinDate: '2025-05-19' },
+      { id: '20259162', name: 'Nur Sriwijaya', shifts: { '2026-12-14': 'WDGDCS1', '2026-12-15': 'WDGDCS1', '2026-12-16': 'LS', '2026-12-17': 'WDGDCS1', '2026-12-18': 'LS', '2026-12-19': 'DAYOFF', '2026-12-20': 'WDGDCS1' }, branch: 'Klinik Satu Dental - Grand Depok City', organization: 'Satu Dental Indonesia', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2025-06-02' },
+      { id: '20259187', name: 'Sintia Harum Sari', shifts: { '2026-12-14': 'WDMKRS1.', '2026-12-15': 'WDMKRS1.', '2026-12-16': 'WDMKRS1.', '2026-12-17': 'WDMKRS1.', '2026-12-18': 'WDMKRS1.', '2026-12-19': 'WKMKR', '2026-12-20': 'WKMKR' }, branch: 'Klinik Satu Dental - Cibubur Alternatif', organization: 'Satu Dental Indonesia', position: 'Receptionist', level: 'Non staff', status: 'Contract', joinDate: '2025-05-19' },
+      { id: '20259226', name: 'Nurul Fauko Nuri Sutisna', shifts: { '2026-12-14': 'WDBGR1', '2026-12-15': 'WDBGR2', '2026-12-16': 'WDBGR1', '2026-12-17': 'WDBGR2', '2026-12-18': 'WDBGR1', '2026-12-19': 'WDBGR1', '2026-12-20': 'DAYOFF' }, branch: 'Klinik Satu Dental - Bogor', organization: 'Satu Sejahtera Bersama', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2025-05-26' },
+      { id: '20259232', name: 'Ayurahmawati', shifts: { '2026-12-14': 'DAYOFF', '2026-12-15': 'WDCBNS1', '2026-12-16': 'WDCBNS1', '2026-12-17': 'WDCBNS1', '2026-12-18': 'WDCBNS1', '2026-12-19': 'WDCBNS1', '2026-12-20': 'WDCBNS1' }, branch: 'Klinik Satu Dental - Cibinong', organization: 'Satu Dental Indonesia', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2025-06-16' },
+      { id: '20259240', name: 'Endi Ricardo Pugu', shifts: { '2026-12-14': 'WDMTR1', '2026-12-15': 'WDMTR2', '2026-12-16': 'WDMTR', '2026-12-17': 'WKMTR', '2026-12-18': 'WDMTR1', '2026-12-19': 'WDMTR2', '2026-12-20': 'WDMTR' }, branch: 'Klinik Satu Dental - Depok Kemakmuran', organization: 'Satu Dental Indonesia', position: 'Office Boy', level: 'Non staff', status: 'Contract', joinDate: '2025-06-02' },
+      { id: '20259249', name: "Siti Inayatus Sa'Diah", shifts: { '2026-12-14': 'WDBGR2', '2026-12-15': 'WDBGR1', '2026-12-16': 'WDBGR2', '2026-12-17': 'WDBGR2', '2026-12-18': 'LS', '2026-12-19': 'DAYOFF', '2026-12-20': 'WKBGR' }, branch: 'Klinik Satu Dental - Bogor', organization: 'Satu Sejahtera Bersama', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2025-06-16' },
+      { id: '20259259', name: 'Emil Styana', shifts: { '2026-12-14': 'WDYSMS1', '2026-12-15': 'WDYSMS1', '2026-12-16': 'WDYSMS1', '2026-12-17': 'WDYSMS1', '2026-12-18': 'WDYSMS1', '2026-12-19': 'WKYSM', '2026-12-20': 'DAYOFF' }, branch: 'Klinik Satu Dental - Bogor Yasmin', organization: 'Satu Dental Indonesia', position: 'Receptionist', level: 'Non staff', status: 'Contract', joinDate: '2025-07-21' },
+      { id: '20259306', name: 'Hananditya Hakim Aprianto', shifts: { '2026-12-14': 'MIDDLE', '2026-12-15': 'MIDDLE', '2026-12-16': 'WDGDCS2', '2026-12-17': 'DAYOFF', '2026-12-18': 'WDGDCS1', '2026-12-19': 'MIDDLE', '2026-12-20': 'MIDDLE' }, branch: 'Klinik Satu Dental - Grand Depok City', organization: 'Satu Dental Indonesia', position: 'Office Boy', level: 'Non staff', status: 'Contract', joinDate: '2025-06-30' },
+      { id: '20259326', name: 'Erdina Prima Putri', shifts: { '2026-12-14': 'LS', '2026-12-15': 'DAYOFF', '2026-12-16': 'WDGDCS2', '2026-12-17': 'WDGDCS1', '2026-12-18': 'LS', '2026-12-19': 'WDGDCS1', '2026-12-20': 'WKGDCLS' }, branch: 'Klinik Satu Dental - Grand Depok City', organization: 'Satu Dental Indonesia', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2025-07-28' },
+      { id: '20259362', name: 'Ahmad Ghathfan Amir', shifts: { '2026-12-14': 'WDSTC', '2026-12-15': 'WDSTC', '2026-12-16': 'WDSTC', '2026-12-17': 'WDSTC', '2026-12-18': 'WDSTC', '2026-12-19': 'WDSTC', '2026-12-20': 'WDSTC' }, branch: 'Klinik Satu Dental - Depok Kemakmuran', organization: 'Satu Dental Indonesia', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2025-07-14' },
+      { id: '20259365', name: 'Lidia Holidah', shifts: { '2026-12-14': 'WDSTC', '2026-12-15': 'WDSTC', '2026-12-16': 'WDSTC', '2026-12-17': 'WDSTC', '2026-12-18': 'WDSTC', '2026-12-19': 'WDSTC', '2026-12-20': 'WDSTC' }, branch: 'Klinik Satu Dental - Bogor Yasmin', organization: 'Satu Dental Indonesia', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2025-07-14' },
+      { id: '20259388', name: 'Puteri Fedria', shifts: { '2026-12-14': 'WDKWB1', '2026-12-15': 'WDKWB2', '2026-12-16': 'WDKWB', '2026-12-17': 'WDKWB1', '2026-12-18': 'WDKWB2', '2026-12-19': 'WDKWB', '2026-12-20': 'WKKWB' }, branch: 'Klinik Satu Dental - Kota Wisata Boulevard', organization: 'Satu Sejahtera Bersama', position: 'Receptionist', level: 'Non staff', status: 'Contract', joinDate: '2025-07-21' },
+      { id: '20259390', name: 'Dinda Arneta Agustin', shifts: { '2026-12-14': 'WDKWB1', '2026-12-15': 'WDKWB2', '2026-12-16': 'WDKWB', '2026-12-17': 'WDKWB1', '2026-12-18': 'WDKWB2', '2026-12-19': 'WDKWB', '2026-12-20': 'WKKWB' }, branch: 'Klinik Satu Dental - Kota Wisata Boulevard', organization: 'Satu Sejahtera Bersama', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2025-08-04' },
+      { id: '20259415', name: 'Tika Arianti', shifts: { '2026-12-14': 'WDBGR1', '2026-12-15': 'WDBGR2', '2026-12-16': 'WDBGR2', '2026-12-17': 'WDBGR1', '2026-12-18': 'DAYOFF', '2026-12-19': 'DAYOFF', '2026-12-20': 'DAYOFF' }, branch: 'Klinik Satu Dental - Bogor', organization: 'Satu Sejahtera Bersama', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2025-08-04' },
+      { id: '20259410', name: 'Muij', shifts: { '2026-12-14': 'WDBGR2', '2026-12-15': 'WDBGR2', '2026-12-16': 'WDBGR2', '2026-12-17': 'WDBGR2', '2026-12-18': 'WDBGR2', '2026-12-19': 'WKBGRLS', '2026-12-20': 'DAYOFF' }, branch: 'Klinik Satu Dental - Bogor', organization: 'Satu Sejahtera Bersama', position: 'Office Boy', level: 'Non staff', status: 'Contract', joinDate: '2025-08-04' },
+      { id: '20259414', name: 'Muhammad Fajar Subki Firdaus', shifts: { '2026-12-14': 'DAYOFF', '2026-12-15': 'WDCBNS1', '2026-12-16': 'WDCBNS1', '2026-12-17': 'WDCBNS1', '2026-12-18': 'WDCBNS1', '2026-12-19': 'WDCBNS1', '2026-12-20': 'WDCBNS1' }, branch: 'Klinik Satu Dental - Cibinong', organization: 'Satu Dental Indonesia', position: 'Office Boy', level: 'Non staff', status: 'Contract', joinDate: '2025-08-04' },
+      { id: '20259441', name: 'Adinda Nuraini', shifts: { '2026-12-14': 'WDSTC', '2026-12-15': 'WDSTC', '2026-12-16': 'WDSTC', '2026-12-17': 'WDSTC', '2026-12-18': 'WDSTC', '2026-12-19': 'WDSTC', '2026-12-20': 'WDSTC' }, branch: 'Klinik Satu Dental - Cibinong', organization: 'Satu Dental Indonesia', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2025-08-19' },
+      { id: '20259442', name: 'Keisha Alika Prayoga', shifts: { '2026-12-14': 'WDSTC', '2026-12-15': 'WDSTC', '2026-12-16': 'WDSTC', '2026-12-17': 'WDSTC', '2026-12-18': 'WDSTC', '2026-12-19': 'WDSTC', '2026-12-20': 'WDSTC' }, branch: 'Klinik Satu Dental - Bogor Yasmin', organization: 'Satu Dental Indonesia', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2025-08-19' },
+      { id: '20259443', name: 'Afra Syaudiah', shifts: { '2026-12-14': 'LS', '2026-12-15': 'WDGDCS2', '2026-12-16': 'DAYOFF', '2026-12-17': 'WDGDCS2', '2026-12-18': 'LS', '2026-12-19': 'WDGDCS2', '2026-12-20': 'WDGDCS2' }, branch: 'Klinik Satu Dental - Grand Depok City', organization: 'Satu Dental Indonesia', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2025-08-19' },
+      { id: '20259507', name: 'Salsabilla Nurartika', shifts: { '2026-12-14': 'WDKWB1', '2026-12-15': 'WDKWB2', '2026-12-16': 'WDKWB', '2026-12-17': 'WDKWB1', '2026-12-18': 'WDKWB2', '2026-12-19': 'WDKWB', '2026-12-20': 'WKKWB' }, branch: 'Klinik Satu Dental - Kota Wisata Boulevard', organization: 'Satu Sejahtera Bersama', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2025-09-29' },
+      { id: '20259634', name: 'Nur Habibah', shifts: { '2026-12-14': 'WDGDCS2', '2026-12-15': 'WDGDCS2', '2026-12-16': 'WDGDCS2', '2026-12-17': 'DAYOFF', '2026-12-18': 'WDGDCS2', '2026-12-19': 'WKGDCLS', '2026-12-20': 'WDGDCS2' }, branch: 'Klinik Satu Dental - Grand Depok City', organization: 'Satu Dental Indonesia', position: 'Receptionist', level: 'Non staff', status: 'Contract', joinDate: '2025-10-20' },
+      { id: '20259642', name: 'Ardania Beauty', shifts: { '2026-12-14': 'WDGDCS1', '2026-12-15': 'LS', '2026-12-16': 'WDGDCS2', '2026-12-17': 'DAYOFF', '2026-12-18': 'WDGDCS2', '2026-12-19': 'WKGDCLS', '2026-12-20': 'WDGDCS1' }, branch: 'Klinik Satu Dental - Grand Depok City', organization: 'Satu Dental Indonesia', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2025-10-20' },
+      { id: '20259653', name: 'Muhamad Ikna', shifts: { '2026-12-14': 'WDBGR1', '2026-12-15': 'WDBGR1', '2026-12-16': 'WDBGR1', '2026-12-17': 'WDBGR1', '2026-12-18': 'WDBGR1', '2026-12-19': 'DAYOFF', '2026-12-20': 'WKBGRLS' }, branch: 'Klinik Satu Dental - Bogor', organization: 'Satu Sejahtera Bersama', position: 'Office Boy', level: 'Non staff', status: 'Contract', joinDate: '2025-10-27' },
+      { id: '20259661', name: 'Hermawan Setiawan', shifts: { '2026-12-14': 'WDYSMS1', '2026-12-15': 'WDYSMS1', '2026-12-16': 'WDYSMS1', '2026-12-17': 'WDYSMS1', '2026-12-18': 'WDYSMS1', '2026-12-19': 'WKYSM', '2026-12-20': 'DAYOFF' }, branch: 'Klinik Satu Dental - Bogor Yasmin', organization: 'Satu Dental Indonesia', position: 'Office Boy', level: 'Non staff', status: 'Contract', joinDate: '2025-10-27' },
+      { id: '20259815', name: 'Cindy Cherinda Alika', shifts: { '2026-12-14': 'WDGDCS2', '2026-12-15': 'WDGDCS2', '2026-12-16': 'LS', '2026-12-17': 'WDGDCS2', '2026-12-18': 'LS', '2026-12-19': 'DAYOFF', '2026-12-20': 'WDGDCS1' }, branch: 'Klinik Satu Dental - Grand Depok City', organization: 'Satu Dental Indonesia', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2026-01-19' },
+      { id: '20269854', name: 'Gina Iswara', shifts: { '2026-12-14': 'WDYSMS1', '2026-12-15': 'WDYSMS1', '2026-12-16': 'WDYSMS1', '2026-12-17': 'WDYSMS1', '2026-12-18': 'WDYSMS1', '2026-12-19': 'WKYSM', '2026-12-20': 'DAYOFF' }, branch: 'Klinik Satu Dental - Bogor Yasmin', organization: 'Satu Dental Indonesia', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2026-02-18' },
+      { id: '20269875', name: 'Nailah Salwa Ufairah', shifts: { '2026-12-14': 'WDGDCS1', '2026-12-15': 'WDGDCS1', '2026-12-16': 'LS', '2026-12-17': 'WDGDCS2', '2026-12-18': 'WDGDCS2', '2026-12-19': 'WKGDCLS', '2026-12-20': 'DAYOFF' }, branch: 'Klinik Satu Dental - Grand Depok City', organization: 'Satu Dental Indonesia', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2026-02-18' },
+      { id: '20269893', name: 'Fellia Fachroni', shifts: { '2026-12-14': 'WDBGR2', '2026-12-15': 'WDBGR2', '2026-12-16': 'WDBGR1', '2026-12-17': 'WDBGR1', '2026-12-18': 'DAYOFF', '2026-12-19': 'WDBGR2', '2026-12-20': 'DAYOFF' }, branch: 'Klinik Satu Dental - Bogor', organization: 'Satu Sejahtera Bersama', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2026-03-02' },
+      { id: '20269896', name: 'Erika Nur Sapitri', shifts: { '2026-12-14': 'WDKWB1', '2026-12-15': 'WDKWB2', '2026-12-16': 'WDKWB', '2026-12-17': 'WDKWB1', '2026-12-18': 'WDKWB2', '2026-12-19': 'WDKWB', '2026-12-20': 'WKKWB' }, branch: 'Klinik Satu Dental - Kota Wisata Boulevard', organization: 'Satu Sejahtera Bersama', position: 'Receptionist', level: 'Non staff', status: 'Contract', joinDate: '2026-03-09' },
+      { id: '20269897', name: 'Muhammad Agus Ilham', shifts: { '2026-12-14': 'WDYSMS1', '2026-12-15': 'WDYSMS1', '2026-12-16': 'WDYSMS1', '2026-12-17': 'WDYSMS1', '2026-12-18': 'WDYSMS1', '2026-12-19': 'WKYSM', '2026-12-20': 'DAYOFF' }, branch: 'Klinik Satu Dental - Bogor Yasmin', organization: 'Satu Dental Indonesia', position: 'Office Boy', level: 'Non staff', status: 'Contract', joinDate: '2026-03-02' },
+      { id: '20269898', name: 'Rohmad Ardian', shifts: { '2026-12-14': 'WKGDC', '2026-12-15': 'WDGDC', '2026-12-16': 'WDGDC', '2026-12-17': 'WDGDC', '2026-12-18': 'WDGDC', '2026-12-19': 'WDGDC', '2026-12-20': 'WKGDC' }, branch: 'Klinik Satu Dental - Cibubur Alternatif', organization: 'Satu Dental Indonesia', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2026-05-04' },
+      { id: '202610036', name: 'Alya Syafira S', shifts: { '2026-12-14': 'WKKWC', '2026-12-15': 'DAYOFF', '2026-12-16': 'WDKWC', '2026-12-17': 'WKKWC', '2026-12-18': 'DAYOFF', '2026-12-19': 'WDKWC', '2026-12-20': 'WKKWC' }, branch: 'Klinik Satu Dental - Depok Kemakmuran', organization: 'Satu Dental Indonesia', position: 'Receptionist', level: 'Non staff', status: 'Contract', joinDate: '2026-05-11' },
+      { id: '202610045', name: 'Ayu Pridiya Ningsih', shifts: { '2026-12-14': 'WKKWC', '2026-12-15': 'DAYOFF', '2026-12-16': 'WDKWC', '2026-12-17': 'WKKWC', '2026-12-18': 'DAYOFF', '2026-12-19': 'WDKWC', '2026-12-20': 'WKKWC' }, branch: 'Klinik Satu Dental - Cibubur Alternatif', organization: 'Satu Dental Indonesia', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2026-05-18' },
+      { id: '202610063', name: 'Afifatul Urfiyah', shifts: { '2026-12-14': 'WDYSMS1', '2026-12-15': 'WDYSMS1', '2026-12-16': 'WDYSMS1', '2026-12-17': 'WDYSMS1', '2026-12-18': 'WDYSMS1', '2026-12-19': 'WKYSM', '2026-12-20': 'DAYOFF' }, branch: 'Klinik Satu Dental - Bogor Yasmin', organization: 'Satu Dental Indonesia', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2026-06-08' },
+      { id: '202610064', name: 'Putri Aurellia', shifts: { '2026-12-14': 'WDYSMS1', '2026-12-15': 'WDYSMS1', '2026-12-16': 'WDYSMS1', '2026-12-17': 'WDYSMS1', '2026-12-18': 'WDYSMS1', '2026-12-19': 'WKYSM', '2026-12-20': 'DAYOFF' }, branch: 'Klinik Satu Dental - Bogor Yasmin', organization: 'Satu Dental Indonesia', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2026-06-08' },
+      { id: '202610090', name: 'Alya Fitriani', shifts: { '2026-12-14': 'WDBGR1', '2026-12-15': 'WDBGR1', '2026-12-16': 'WDBGR1', '2026-12-17': 'DAYOFF', '2026-12-18': 'WDBGR2', '2026-12-19': 'WDBGR1', '2026-12-20': 'WDBGR2' }, branch: 'Klinik Satu Dental - Bogor', organization: 'Satu Sejahtera Bersama', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2026-06-22' },
+      { id: '202610106', name: 'Muhammad Yusuf Rahman', shifts: { '2026-12-14': 'WDKWB1', '2026-12-15': 'WDKWB2', '2026-12-16': 'WDKWB', '2026-12-17': 'WDKWB1', '2026-12-18': 'WDKWB2', '2026-12-19': 'WDKWB', '2026-12-20': 'WKKWB' }, branch: 'Klinik Satu Dental - Kota Wisata Boulevard', organization: 'Satu Sejahtera Bersama', position: 'Office Boy', level: 'Non staff', status: 'Contract', joinDate: '2026-06-08' },
+      { id: '202610169', name: 'Fadhilah Maulid Diyani', shifts: { '2026-12-14': 'WDDPK', '2026-12-15': 'WDDPK', '2026-12-16': 'WDDPK', '2026-12-17': 'WDDPK', '2026-12-18': 'WDDPK', '2026-12-19': 'WKDPK', '2026-12-20': 'WKDPK' }, branch: 'Klinik Satu Dental - Depok Kemakmuran', organization: 'Satu Dental Indonesia', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2026-07-06' },
+      { id: '202610208', name: 'Nadia Fajar Fitriyanti', shifts: { '2026-12-14': 'WDKWB1', '2026-12-15': 'WDKWB2', '2026-12-16': 'WDKWB', '2026-12-17': 'WDKWB1', '2026-12-18': 'WDKWB2', '2026-12-19': 'WDKWB', '2026-12-20': 'WKKWB' }, branch: 'Klinik Satu Dental - Kota Wisata Boulevard', organization: 'Satu Sejahtera Bersama', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2026-09-14' },
+      { id: '202610265', name: 'Hana Valentina Nababan', shifts: { '2026-12-14': 'WDSTC', '2026-12-15': 'WDSTC', '2026-12-16': 'WDSTC', '2026-12-17': 'WDSTC', '2026-12-18': 'WDSTC', '2026-12-19': 'WDSTC', '2026-12-20': 'DAYOFF' }, branch: 'Klinik Satu Dental - Depok Kemakmuran', organization: 'Satu Dental Indonesia', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2026-07-27' },
+      { id: '202610270', name: 'Klaudia Novertikasari', shifts: { '2026-12-14': 'WDSTC', '2026-12-15': 'WDSTC', '2026-12-16': 'WDSTC', '2026-12-17': 'WDSTC', '2026-12-18': 'WDSTC', '2026-12-19': 'WDSTC', '2026-12-20': 'DAYOFF' }, branch: 'Klinik Satu Dental - Cibubur Alternatif', organization: 'Satu Dental Indonesia', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2026-07-27' },
+      { id: '202610289', name: 'Triani Kusuma Dewi', shifts: { '2026-12-14': 'WKKWC', '2026-12-15': 'DAYOFF', '2026-12-16': 'WDKWC', '2026-12-17': 'WKKWC', '2026-12-18': 'DAYOFF', '2026-12-19': 'WDKWC', '2026-12-20': 'WKKWC' }, branch: 'Klinik Satu Dental - Cibubur Alternatif', organization: 'Satu Dental Indonesia', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2026-09-28' },
+      { id: '202610299', name: 'Muhammad Andika', shifts: { '2026-12-14': 'DAYOFF', '2026-12-15': 'WDCBNS1', '2026-12-16': 'WDCBNS1', '2026-12-17': 'WDCBNS1', '2026-12-18': 'WDCBNS1', '2026-12-19': 'WDCBNS1', '2026-12-20': 'WDCBNS1' }, branch: 'Klinik Satu Dental - Cibinong', organization: 'Satu Dental Indonesia', position: 'Office Boy', level: 'Non staff', status: 'Contract', joinDate: '2026-08-03' },
+      { id: '202610385', name: 'M. Abrar Wildanal Asri', shifts: { '2026-12-14': 'WDBGR2', '2026-12-15': 'LS', '2026-12-16': 'WDBGR2', '2026-12-17': 'WDBGR2', '2026-12-18': 'MIDDLE', '2026-12-19': 'WDBGR2', '2026-12-20': 'DAYOFF' }, branch: 'Klinik Satu Dental - Bogor', organization: 'Satu Sejahtera Bersama', position: 'Receptionist', level: 'Non staff', status: 'Contract', joinDate: '2026-09-21' },
+      { id: '202610419', name: 'Adinda Cahyaning Tyas', shifts: { '2026-12-14': 'WDSTC', '2026-12-15': 'WDSTC', '2026-12-16': 'WDSTC', '2026-12-17': 'WDSTC', '2026-12-18': 'WDSTC', '2026-12-19': 'WDSTC', '2026-12-20': 'WDSTC' }, branch: 'Klinik Satu Dental - Depok Kemakmuran', organization: 'Satu Dental Indonesia', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2026-09-28' },
+      { id: '202610446', name: 'Khilmi Zahliqo', shifts: { '2026-12-14': 'WDKWB1', '2026-12-15': 'WDKWB2', '2026-12-16': 'WDKWB', '2026-12-17': 'WDKWB1', '2026-12-18': 'WDKWB2', '2026-12-19': 'WDKWB', '2026-12-20': 'WKKWB' }, branch: 'Klinik Satu Dental - Kota Wisata Boulevard', organization: 'Satu Sejahtera Bersama', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2026-09-28' },
+      { id: '202610396', name: 'Margareta Sekar Cendana', shifts: { '2026-12-14': 'WDYSMS1', '2026-12-15': 'WDYSMS1', '2026-12-16': 'WDYSMS1', '2026-12-17': 'WDYSMS1', '2026-12-18': 'WDYSMS1', '2026-12-19': 'WKYSM', '2026-12-20': 'DAYOFF' }, branch: 'Klinik Satu Dental - Bogor Yasmin', organization: 'Satu Dental Indonesia', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2026-10-26' },
+      { id: '202610464', name: 'Mutmainah', shifts: { '2026-12-14': 'DAYOFF', '2026-12-15': 'WDCBNS1', '2026-12-16': 'WDCBNS1', '2026-12-17': 'WDCBNS1', '2026-12-18': 'WDCBNS1', '2026-12-19': 'WDCBNS1', '2026-12-20': 'WDCBNS1' }, branch: 'Klinik Satu Dental - Cibinong', organization: 'Satu Dental Indonesia', position: 'Receptionist', level: 'Non staff', status: 'Contract', joinDate: '2026-09-28' },
+      { id: '202610466', name: 'Jenita Devi Susanto', shifts: { '2026-12-14': 'MIDDLE', '2026-12-15': 'MIDDLE', '2026-12-16': 'WDBGR1', '2026-12-17': 'MIDDLE', '2026-12-18': 'WDBGR2', '2026-12-19': 'WDBGR1', '2026-12-20': 'DAYOFF' }, branch: 'Klinik Satu Dental - Bogor', organization: 'Satu Sejahtera Bersama', position: 'Receptionist', level: 'Non staff', status: 'Contract', joinDate: '2026-09-28' },
+      { id: '202610484', name: 'Siti Patimah Paujiah', shifts: { '2026-12-14': 'WDDPK', '2026-12-15': 'WDDPK', '2026-12-16': 'WDDPK', '2026-12-17': 'WDDPK', '2026-12-18': 'WDDPK', '2026-12-19': 'WKDPK', '2026-12-20': 'WKDPK' }, branch: 'Klinik Satu Dental - Depok Kemakmuran', organization: 'Satu Dental Indonesia', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2026-10-12' },
+      { id: '202610490', name: 'Muhammad Farhan Andrian', shifts: { '2026-12-14': 'WDKWB1', '2026-12-15': 'WDKWB2', '2026-12-16': 'WDKWB', '2026-12-17': 'WDKWB1', '2026-12-18': 'WDKWB2', '2026-12-19': 'WDKWB', '2026-12-20': 'WKKWB' }, branch: 'Klinik Satu Dental - Kota Wisata Boulevard', organization: 'Satu Sejahtera Bersama', position: 'Office Boy', level: 'Non staff', status: 'Contract', joinDate: '2026-10-05' },
+      { id: '202610513', name: 'Ardiansyah', shifts: { '2026-12-14': 'WDDPK', '2026-12-15': 'WDDPK', '2026-12-16': 'WDDPK', '2026-12-17': 'WDDPK', '2026-12-18': 'WDDPK', '2026-12-19': 'WKDPK', '2026-12-20': 'WKDPK' }, branch: 'Klinik Satu Dental - Depok Kemakmuran', organization: 'Satu Dental Indonesia', position: 'Office Boy', level: 'Non staff', status: 'Contract', joinDate: '2026-10-12' },
+      { id: '202610514', name: 'Sirly Fathul Qori', shifts: { '2026-12-14': 'WDGDCS2', '2026-12-15': 'DAYOFF', '2026-12-16': 'LS', '2026-12-17': 'WDGDCS1', '2026-12-18': 'WDGDCS2', '2026-12-19': 'WKGDCLS', '2026-12-20': 'WDGDCS2' }, branch: 'Klinik Satu Dental - Grand Depok City', organization: 'Satu Dental Indonesia', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2026-10-12' },
+      { id: '202610512', name: 'Salmaa Fatimah Azzahra', shifts: { '2026-12-14': 'DAYOFF', '2026-12-15': 'WDBGR2', '2026-12-16': 'WDBGR2', '2026-12-17': 'LS', '2026-12-18': 'WDBGR2', '2026-12-19': 'WDBGR1', '2026-12-20': 'WKBGR' }, branch: 'Klinik Satu Dental - Bogor', organization: 'Satu Sejahtera Bersama', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2026-10-26' },
+      { id: '202610511', name: 'Alifah Laraswati', shifts: { '2026-12-14': 'DAYOFF', '2026-12-15': 'WDGDCS2', '2026-12-16': 'WDGDCS1', '2026-12-17': 'LS', '2026-12-18': 'WDGDCS1', '2026-12-19': 'WDGDCS1', '2026-12-20': 'MIDDLE' }, branch: 'Klinik Satu Dental - Grand Depok City', organization: 'Satu Dental Indonesia', position: 'Receptionist', level: 'Non staff', status: 'Contract', joinDate: '2026-10-19' },
+      { id: '202610532', name: 'Jihad Alhamdi Nur Za', shifts: { '2026-12-14': 'WDBGR2', '2026-12-15': 'WDBGR1', '2026-12-16': 'MIDDLE', '2026-12-17': 'WDBGR1', '2026-12-18': 'LS', '2026-12-19': 'WDBGR2', '2026-12-20': 'DAYOFF' }, branch: 'Klinik Satu Dental - Bogor', organization: 'Satu Sejahtera Bersama', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2026-10-26' },
+      { id: '202610537', name: 'Lediana Lestari', shifts: { '2026-12-14': 'WKKWC', '2026-12-15': 'DAYOFF', '2026-12-16': 'WDKWC', '2026-12-17': 'WKKWC', '2026-12-18': 'DAYOFF', '2026-12-19': 'WDKWC', '2026-12-20': 'WKKWC' }, branch: 'Klinik Satu Dental - Cibubur Alternatif', organization: 'Satu Dental Indonesia', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2026-11-09' },
+      { id: '202610575', name: 'Shabrina Dewi Kaylasari', shifts: { '2026-12-14': 'WKKWC', '2026-12-15': 'DAYOFF', '2026-12-16': 'WDKWC', '2026-12-17': 'WKKWC', '2026-12-18': 'DAYOFF', '2026-12-19': 'WDKWC', '2026-12-20': 'WKKWC' }, branch: 'Klinik Satu Dental - Cibubur Alternatif', organization: 'Satu Dental Indonesia', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2026-11-09' },
+      { id: '202610589', name: 'Ersha Novridma', shifts: { '2026-12-14': 'DAYOFF', '2026-12-15': 'WDCBNS1', '2026-12-16': 'WDCBNS1', '2026-12-17': 'WDCBNS1', '2026-12-18': 'WDCBNS1', '2026-12-19': 'WDCBNS1', '2026-12-20': 'WDCBNS1' }, branch: 'Klinik Satu Dental - Cibinong', organization: 'Satu Dental Indonesia', position: 'Receptionist', level: 'Non staff', status: 'Contract', joinDate: '2026-11-09' },
+      { id: '202610593', name: 'M. Mufti Arkan', shifts: { '2026-12-14': 'WDGDCS2', '2026-12-15': 'WDGDCS2', '2026-12-16': 'DAYOFF', '2026-12-17': 'WDGDCS2', '2026-12-18': 'WDGDCS2', '2026-12-19': 'WDGDCS2', '2026-12-20': 'WDGDCS2' }, branch: 'Klinik Satu Dental - Grand Depok City', organization: 'Satu Dental Indonesia', position: 'Office Boy', level: 'Non staff', status: 'Contract', joinDate: '2026-11-09' },
+      { id: '202610638', name: 'Muhamad Alfrizi Saputra', shifts: { '2026-12-14': 'DAYOFF', '2026-12-15': 'WDCBNS1', '2026-12-16': 'WDCBNS1', '2026-12-17': 'WDCBNS1', '2026-12-18': 'WDCBNS1', '2026-12-19': 'WDCBNS1', '2026-12-20': 'WDCBNS1' }, branch: 'Klinik Satu Dental - Cibinong', organization: 'Satu Dental Indonesia', position: 'Receptionist', level: 'Non staff', status: 'Contract', joinDate: '2026-11-23' },
+      { id: '202610639', name: 'Anisa Noviandini', shifts: { '2026-12-14': 'WDBGR', '2026-12-15': 'WDBGR', '2026-12-16': 'WDBGR', '2026-12-17': 'WDBGR', '2026-12-18': 'WDBGR', '2026-12-19': 'WKBGR', '2026-12-20': 'WKBGR' }, branch: 'Klinik Satu Dental - Bogor', organization: 'Satu Sejahtera Bersama', position: 'Receptionist', level: 'Non staff', status: 'Contract', joinDate: '2026-11-23' },
+      { id: '202610644', name: 'Muhammad Lutfi', shifts: { '2026-12-14': 'WDGDCS2', '2026-12-15': 'DAYOFF', '2026-12-16': 'WDGDCS2', '2026-12-17': 'WDGDCS1', '2026-12-18': 'WDGDCS2', '2026-12-19': 'WDGDCS2', '2026-12-20': 'WDGDCS2' }, branch: 'Klinik Satu Dental - Grand Depok City', organization: 'Satu Dental Indonesia', position: 'Receptionist', level: 'Non staff', status: 'Contract', joinDate: '2026-11-23' },
+      { id: '202610651', name: 'Calya Moura Alexander', shifts: { '2026-12-14': 'WDDPK', '2026-12-15': 'WDDPK', '2026-12-16': 'WDDPK', '2026-12-17': 'WDDPK', '2026-12-18': 'WDDPK', '2026-12-19': 'WKDPK', '2026-12-20': 'WKDPK' }, branch: 'Klinik Satu Dental - Depok Kemakmuran', organization: 'Satu Dental Indonesia', position: 'Receptionist', level: 'Non staff', status: 'Contract', joinDate: '2026-12-07' },
+      { id: '202610671', name: 'Defvalani Norafianti Putri', shifts: { '2026-12-14': 'WKKWC', '2026-12-15': 'DAYOFF', '2026-12-16': 'WDKWC', '2026-12-17': 'WKKWC', '2026-12-18': 'DAYOFF', '2026-12-19': 'WDKWC', '2026-12-20': 'WKKWC' }, branch: 'Klinik Satu Dental - Cibubur Alternatif', organization: 'Satu Dental Indonesia', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2026-11-30' },
+      { id: '202610711', name: 'Siti Sartika', shifts: { '2026-12-14': 'WDBGR', '2026-12-15': 'WDBGR', '2026-12-16': 'WDBGR', '2026-12-17': 'WDBGR', '2026-12-18': 'WDBGR', '2026-12-19': 'WKBGR', '2026-12-20': 'WKBGR' }, branch: 'Klinik Satu Dental - Bogor', organization: 'Satu Sejahtera Bersama', position: 'Receptionist', level: 'Non staff', status: 'Contract', joinDate: '2027-01-18' }
+    ];
+
+    function buildTalentaExportDataset(branchCode, startKey, endKey) {
+      const targetBranches = !branchCode
+        ? []
+        : branchCode === 'ALL'
+          ? appState.branches
+          : appState.branches.filter(b => b.code === branchCode);
+
+      const rangeDates = (!startKey || !endKey)
+        ? []
+        : expandIsoDateRange(startKey, endKey);
+
+      const dateHeaders = rangeDates.map(dt => formatToIsoDateString(dt));
+
+      const staticHeaders = [
+        'Branch',
+        'Organization',
+        'Job Position',
+        'Job Level',
+        'Employment Status',
+        'Join Date'
+      ];
+      const headers = ['Employee ID', 'Employee Name', ...dateHeaders, ...staticHeaders].map(h => formatToIsoDateString(h) || h);
+
+      const rows = [];
+      const addedEmployeeIds = new Set();
+
+      targetBranches.forEach(branch => {
+        branch.staffList.forEach(staff => {
+          if (appState.searchQuery) {
+            const hay = `${staff.name} ${staff.role} ${staff.status} ${branch.code} ${branch.name}`.toLowerCase();
+            if (!hay.includes(appState.searchQuery)) return;
+          }
+
+          const dayCells = dateHeaders.map(dateStr => {
+            const isoDate = formatToIsoDateString(dateStr);
+            const rawVal = staff.rawScheduleByDate?.[isoDate];
+            if (rawVal && rawVal.length > 0) return rawVal;
+            const sh = staff.scheduleByDate?.[isoDate];
+            return sh?.category === 'DAYOFF' ? 'DAYOFF' : (sh?.displayCode || '');
+          });
+
+          const branchLabel = staff.branchCol || (branch.name ? `${branch.name} (${branch.code})` : branch.code);
+          const orgLabel = staff.organizationCol || 'Satu Sejahtera Bersama';
+          const empStatusLabel = staff.employmentStatusCol || staff.status || 'Contract';
+
+          rows.push([
+            staff.id,
+            staff.name,
+            ...dayCells,
+            branchLabel,
+            orgLabel,
+            staff.role || '',
+            'Non staff',
+            empStatusLabel,
+            formatToIsoDateString(staff.joinDate || '')
+          ]);
+          addedEmployeeIds.add(String(staff.id || '').trim());
+        });
+      });
+
+      const overlapsDec14To20 = Boolean(startKey && endKey && startKey <= '2026-12-20' && endKey >= '2026-12-14');
+      if (overlapsDec14To20) {
+        TALENTA_DEC_14_20_RECORDS.forEach(rec => {
+          if (addedEmployeeIds.has(String(rec.id).trim())) return;
+
+          const branchUpper = String(rec.branch || '').toUpperCase();
+          const matchesBranchCode = branchCode === 'ALL' ||
+            (branchCode === 'KMR' && branchUpper.includes('DEPOK KEMAKMURAN')) ||
+            (branchCode === 'CBR' && branchUpper.includes('CIBUBUR')) ||
+            (branchCode === 'BGR' && branchUpper.includes('BOGOR')) ||
+            (branchCode === 'KWB' && branchUpper.includes('KOTA WISATA')) ||
+            branchUpper.includes(String(branchCode || '').toUpperCase());
+
+          if (!matchesBranchCode) return;
+
+          if (appState.searchQuery) {
+            const hay = `${rec.name} ${rec.position} ${rec.status} ${rec.branch} ${rec.organization}`.toLowerCase();
+            if (!hay.includes(appState.searchQuery)) return;
+          }
+
+          // Susun array nilai H, I, J (Branch, Organization, Employment Status) bila diperlukan
+          const colH = rec.branch || '';
+          const colI = rec.organization || '';
+          const colJ = rec.status || 'Contract';
+
+          const dayCells = dateHeaders.map(dateStr => rec.shifts?.[formatToIsoDateString(dateStr)] || '');
+          rows.push([
+            rec.id,
+            rec.name,
+            ...dayCells,
+            colH,
+            colI,
+            rec.position,
+            rec.level,
+            colJ,
+            formatToIsoDateString(rec.joinDate)
+          ]);
+          addedEmployeeIds.add(String(rec.id).trim());
+        });
+      }
+
+      return { headers, rows, dateHeaders, targetBranches };
+    }
+
+    function normalizeTalentaRangeInputValue(rawVal) {
+      const text = String(rawVal || '').trim();
+      if (!text) return '';
+
+      // Terima format YYYY-MM-DD maupun DD/MM/YYYY atau DD-MM-YYYY lalu kembalikan YYYY-MM-DD
+      const isoMatch = text.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/);
+      if (isoMatch) {
+        const y = parseInt(isoMatch[1], 10);
+        const m = parseInt(isoMatch[2], 10);
+        const d = parseInt(isoMatch[3], 10);
+        const dt = new Date(Date.UTC(y, m - 1, d));
+        if (
+          !Number.isNaN(dt.getTime()) &&
+          dt.getUTCFullYear() === y &&
+          dt.getUTCMonth() === m - 1 &&
+          dt.getUTCDate() === d
+        ) {
+          return `${String(y).padStart(4, '0')}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+        }
+        return '';
+      }
+
+      const dmyMatch = text.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/);
+      if (dmyMatch) {
+        const d = parseInt(dmyMatch[1], 10);
+        const m = parseInt(dmyMatch[2], 10);
+        const y = parseInt(dmyMatch[3], 10);
+        const dt = new Date(Date.UTC(y, m - 1, d));
+        if (
+          !Number.isNaN(dt.getTime()) &&
+          dt.getUTCFullYear() === y &&
+          dt.getUTCMonth() === m - 1 &&
+          dt.getUTCDate() === d
+        ) {
+          return `${String(y).padStart(4, '0')}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+        }
+        return '';
+      }
+
+      const iso = formatToIsoDateString(text);
+      return /^\d{4}-\d{2}-\d{2}$/.test(iso) ? iso : '';
+    }
+
+    function getTalentaSelectedRange() {
+      const startRaw = String(document.getElementById('talentaStartDateInput')?.value || '').trim();
+      const endRaw = String(document.getElementById('talentaEndDateInput')?.value || '').trim();
+      const startKey = normalizeTalentaRangeInputValue(startRaw);
+      const endKey = normalizeTalentaRangeInputValue(endRaw);
+      return {
+        startRaw,
+        endRaw,
+        startKey,
+        endKey,
+        hasInvalidStart: Boolean(startRaw && !startKey),
+        hasInvalidEnd: Boolean(endRaw && !endKey)
+      };
+    }
+
+    function handleTalentaDateRangeInput() {
+      renderTalentaExportPreview();
+    }
+
+    function populateTalentaBranchDropdown() {
+      const branchSelect = document.getElementById('talentaBranchSelect');
+      if (!branchSelect) return;
+
+      const options = [
+        `<option value="">-- Pilih Cabang --</option>`,
+        `<option value="ALL">Semua Cabang</option>`,
+        ...appState.branches.map(b => `<option value="${escapeHtml(b.code)}">${escapeHtml(b.code)} - ${escapeHtml(b.name)}</option>`)
+      ];
+      branchSelect.innerHTML = options.join('');
+      branchSelect.value = '';
+    }
+
+    function openTalentaExportModal() {
+      const modal = document.getElementById('talentaExportModal');
+      if (!modal) return;
+
+      const startInput = document.getElementById('talentaStartDateInput');
+      const endInput = document.getElementById('talentaEndDateInput');
+
+      populateTalentaBranchDropdown();
+      if (startInput) startInput.value = '';
+      if (endInput) endInput.value = '';
+
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      renderTalentaExportPreview();
+    }
+
+    function closeTalentaExportModal() {
+      const modal = document.getElementById('talentaExportModal');
+      if (!modal) return;
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function renderTalentaExportPreview() {
+      const branchCode = String(document.getElementById('talentaBranchSelect')?.value || '').trim();
+      const { startRaw, endRaw, startKey, endKey, hasInvalidStart, hasInvalidEnd } = getTalentaSelectedRange();
+      const summaryEl = document.getElementById('talentaExportSummary');
+      const textareaEl = document.getElementById('talentaExportTextarea');
+
+      if (!textareaEl) return;
+
+      if (hasInvalidStart || hasInvalidEnd) {
+        if (summaryEl) {
+          summaryEl.textContent = 'Format tanggal harus YYYY-MM-DD (contoh: 2026-12-14).';
+        }
+        textareaEl.value = '';
+        return;
+      }
+
+      if (!branchCode || !startKey || !endKey) {
+        if (summaryEl) {
+          summaryEl.textContent = 'Template kosong • Silakan pilih Cabang serta isi Tanggal Mulai dan Tanggal Akhir (YYYY-MM-DD).';
+        }
+        textareaEl.value = '';
+        return;
+      }
+
+      if (startKey > endKey) {
+        if (summaryEl) {
+          summaryEl.textContent = 'Tanggal mulai (YYYY-MM-DD) tidak boleh lebih besar daripada tanggal akhir.';
+        }
+        textareaEl.value = '';
+        return;
+      }
+
+      const { headers, rows, dateHeaders } = buildTalentaExportDataset(branchCode, startKey, endKey);
+      const normalizedHeaders = headers.map(h => formatToIsoDateString(h) || h);
+      const tsvLines = [
+        normalizedHeaders.join('\t'),
+        ...rows.map(row => row.map(v => String(v ?? '').replace(/[\t\r\n]+/g, ' ')).join('\t'))
+      ];
+
+      textareaEl.value = tsvLines.join('\n');
+      if (summaryEl) {
+        summaryEl.textContent = `Cabang: ${branchCode === 'ALL' ? 'Semua Cabang' : branchCode} • ${rows.length} baris staff • ${dateHeaders.length} kolom tanggal (${startKey} s/d ${endKey})`;
+      }
+    }
+
+    function copyTalentaTsvToClipboard() {
+      const branchCode = String(document.getElementById('talentaBranchSelect')?.value || '').trim();
+      const { startKey, endKey, hasInvalidStart, hasInvalidEnd } = getTalentaSelectedRange();
+      const textareaEl = document.getElementById('talentaExportTextarea');
+      if (!textareaEl) return;
+
+      if (hasInvalidStart || hasInvalidEnd) {
+        showToast('Gunakan format tanggal YYYY-MM-DD (contoh: 2026-12-14).', 'error');
+        return;
+      }
+
+      if (!branchCode || !startKey || !endKey) {
+        showToast('Pilih Cabang serta isi Tanggal Mulai dan Tanggal Akhir (YYYY-MM-DD) terlebih dahulu.', 'error');
+        return;
+      }
+
+      if (!textareaEl.value) {
+        renderTalentaExportPreview();
+      }
+
+      textareaEl.focus();
+      textareaEl.select();
+      try {
+        const copied = document.execCommand('copy');
+        if (copied) {
+          showToast('Data TSV format Talenta berhasil disalin ke clipboard.');
+        } else {
+          showToast('Silakan tekan Ctrl+C / Cmd+C untuk menyalin data.', 'error');
+        }
+      } catch (_) {
+        showToast('Gagal menyalin otomatis. Silakan salin manual dari kotak teks.', 'error');
+      }
+    }
+
+    function downloadTalentaExcelFile() {
+      const branchCode = String(document.getElementById('talentaBranchSelect')?.value || '').trim();
+      const { startKey, endKey, hasInvalidStart, hasInvalidEnd } = getTalentaSelectedRange();
+
+      if (hasInvalidStart || hasInvalidEnd) {
+        showToast('Gunakan format tanggal YYYY-MM-DD (contoh: 2026-12-14).', 'error');
+        return;
+      }
+
+      if (!branchCode || !startKey || !endKey) {
+        showToast('Pilih Cabang serta isi Tanggal Mulai dan Tanggal Akhir (YYYY-MM-DD) terlebih dahulu.', 'error');
+        return;
+      }
+
+      if (startKey > endKey) {
+        showToast('Tanggal mulai (YYYY-MM-DD) tidak boleh lebih besar daripada tanggal akhir.', 'error');
+        return;
+      }
+
+      const { headers, rows } = buildTalentaExportDataset(branchCode, startKey, endKey);
+      const normalizedHeaders = headers.map(h => formatToIsoDateString(h) || h);
+      const isoDateHeaderSet = new Set(normalizedHeaders.filter(h => /^\d{4}-\d{2}-\d{2}$/.test(h)));
+      const joinDateColIdx = normalizedHeaders.findIndex(h => /^join\s*date$/i.test(String(h || '').trim()));
+
+      const normalizedRows = rows.map(row =>
+        row.map((val, colIdx) => {
+          const rawStr = String(val ?? '');
+          const shouldFormatIsoDate = isoDateHeaderSet.has(normalizedHeaders[colIdx]) || colIdx === joinDateColIdx;
+          return shouldFormatIsoDate ? (formatToIsoDateString(rawStr) || rawStr) : rawStr;
+        })
+      );
+
+      const branchSlug = branchCode === 'ALL' ? 'semua-cabang' : branchCode.toLowerCase();
+      const fileName = `tarikan-jadwal-talenta-${branchSlug}-${startKey}-sd-${endKey}.xlsx`;
+
+      if (typeof XLSX !== 'undefined') {
+        const aoaData = [normalizedHeaders, ...normalizedRows];
+        const worksheet = XLSX.utils.aoa_to_sheet(aoaData);
+
+        // Paksa sel tanggal & ID/teks agar tersimpan sebagai string ('s') sehingga Excel tidak mengubah format YYYY-MM-DD
+        const range = XLSX.utils.decode_range(worksheet['!ref'] || 'A1:A1');
+        for (let R = range.s.r; R <= range.e.r; R++) {
+          for (let C = range.s.c; C <= range.e.c; C++) {
+            const cellAddress = XLSX.utils.encode_cell({ r: R, c: C });
+            const cellObj = worksheet[cellAddress];
+            if (!cellObj) continue;
+            const headerName = String(normalizedHeaders[C] || '');
+            const isDateHeader = /^\d{4}-\d{2}-\d{2}$/.test(headerName);
+            const isJoinDateCol = C === joinDateColIdx;
+            const isIsoValue = /^\d{4}-\d{2}-\d{2}$/.test(String(cellObj.v ?? '').trim());
+            if (isDateHeader || isJoinDateCol || isIsoValue) {
+              cellObj.t = 's';
+              cellObj.z = '@';
+              cellObj.v = String(cellObj.v ?? '');
+            }
+          }
+        }
+
+        const workbook = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(workbook, worksheet, 'Jadwal Talenta');
+        XLSX.writeFile(workbook, fileName);
+        showToast('File Excel (.xlsx) tarikan jadwal Talenta berhasil diunduh.');
+        return;
+      }
+
+      const headerCellsHtml = normalizedHeaders
+        .map(h => `<th>${escapeHtml(h)}</th>`)
+        .join('');
+
+      const bodyRowsHtml = normalizedRows
+        .map(row => {
+          const cellsHtml = row
+            .map(val => `<td style="mso-number-format:'\\@';">${escapeHtml(val)}</td>`)
+            .join('');
+          return `<tr>${cellsHtml}</tr>`;
+        })
+        .join('');
+
+      const excelHtmlContent = `
+        <html xmlns:o="urn:schemas-microsoft-com:office:office"
+              xmlns:x="urn:schemas-microsoft-com:office:excel"
+              xmlns="http://www.w3.org/TR/REC-html40">
+        <head>
+          <meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+        </head>
+        <body>
+          <table>
+            <thead>
+              <tr>${headerCellsHtml}</tr>
+            </thead>
+            <tbody>
+              ${bodyRowsHtml}
+            </tbody>
+          </table>
+        </body>
+        </html>
+      `.trim();
+
+      const blob = new Blob(['\ufeff', excelHtmlContent], {
+        type: 'application/vnd.ms-excel;charset=utf-8;'
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fileName.replace(/\.xlsx$/i, '.xls');
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('File Excel tarikan jadwal Talenta berhasil diunduh.');
+    }
+
+    async function handleSaveSource(event) {
+      event.preventDefault();
+      if (!isOwnerEditorAllowed()) {
+        showToast('Hanya pemilik (dengan PIN) yang dapat mengubah alamat Google Sheet.', 'error');
+        return;
+      }
+
+      const editId = document.getElementById('editSourceId').value.trim();
+      const code = document.getElementById('sourceCodeInput').value.trim().toUpperCase();
+      const name = document.getElementById('sourceNameInput').value.trim();
+      const url = document.getElementById('sourceUrlInput').value.trim();
+      const csvText = document.getElementById('sourceCsvTextarea').value.trim();
+
+      if (!url && !csvText) {
+        showToast('Masukkan alamat Google Sheet atau tempel data CSV terlebih dahulu.', 'error');
+        return;
+      }
+
+      if (url) {
+        saveMasterSheetUrl(url);
+      }
+
+      const effectiveMasterUrl = url || getSavedMasterSheetUrl();
+
+      if (editId) {
+        const idx = appState.sources.findIndex(s => s.id === editId);
+        if (idx !== -1) {
+          const isKmrDefault = appState.sources[idx].id === 'src-kmr-default' || appState.sources[idx].templateKey === 'KMR';
+          appState.sources[idx] = {
+            ...appState.sources[idx],
+            code: code || appState.sources[idx].code,
+            name: name || appState.sources[idx].name,
+            url: effectiveMasterUrl,
+            csvText: csvText || appState.sources[idx].csvText || (isKmrDefault ? DEFAULT_KMR_CSV : ''),
+            isTemplate: isKmrDefault
+          };
+        }
+      } else {
+        appState.sources.push({
+          id: `src-${Date.now()}`,
+          code: code || `CB${appState.sources.length + 1}`,
+          name: name || `Cabang ${appState.sources.length + 1}`,
+          url: effectiveMasterUrl,
+          csvText,
+          isTemplate: false,
+          lastSync: new Date().toISOString(),
+          status: 'ok'
+        });
+      }
+
+      appState.sources = ensureTemplateSourcesIntact(appState.sources).map(src => ({
+        ...src,
+        url: effectiveMasterUrl || src.url
+      }));
+      saveSettingsToStorage();
+      await syncAllSources(true);
+      renderSourcesListInModal();
+      resetSourceForm();
+    }
+
+    /**
+     * Mengubah link edit/view Google Sheet menjadi URL export CSV jika memungkinkan.
+     */
+    function normalizeGoogleSheetCsvUrl(rawUrl) {
+      const trimmed = String(rawUrl || '').trim();
+      if (!trimmed) return '';
+
+      const sheetMatch = trimmed.match(/https:\/\/docs\.google\.com\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/);
+      if (sheetMatch && !trimmed.includes('/export') && !trimmed.includes('/gviz/tq')) {
+        const docId = sheetMatch[1];
+        const gidMatch = trimmed.match(/[#&?]gid=(\d+)/);
+        const gid = gidMatch ? gidMatch[1] : '0';
+        return `https://docs.google.com/spreadsheets/d/${docId}/export?format=csv&gid=${gid}`;
+      }
+      return trimmed;
+    }
+
+    async function syncAllSources(showFeedback = false) {
+      const syncIcon = document.getElementById('syncIcon');
+      if (syncIcon) syncIcon.classList.add('animate-spin');
+      setSyncIndicator('syncing', 'Menyinkronkan data Google Sheet...');
+
+      let anyFetchError = false;
+      let updatedCount = 0;
+
+      for (let i = 0; i < appState.sources.length; i++) {
+        const src = appState.sources[i];
+        const targetSheetUrl = src.url || getSavedMasterSheetUrl();
+        src.url = targetSheetUrl;
+        if (!targetSheetUrl) {
+          src.status = 'ok';
+          continue;
+        }
+
+        const fetchUrl = normalizeGoogleSheetCsvUrl(targetSheetUrl);
+        const cacheBustedUrl = `${fetchUrl}${fetchUrl.includes('?') ? '&' : '?'}_t=${Date.now()}`;
+        try {
+          const resp = await fetch(cacheBustedUrl, { cache: 'no-store' });
+          if (!resp.ok) {
+            throw new Error(`HTTP ${resp.status}`);
+          }
+          const csvContent = await resp.text();
+          if (csvContent && csvContent.trim().length > 0 && !/<html[\s>]/i.test(csvContent)) {
+            src.csvText = csvContent;
+            src.status = 'ok';
+            src.lastSync = new Date().toISOString();
+            updatedCount++;
+          } else if (src.id === 'src-kmr-default' || src.templateKey === 'KMR') {
+            src.csvText = src.csvText && src.csvText.trim().length > 0 ? src.csvText : DEFAULT_KMR_CSV;
+            src.status = 'ok';
+          } else if (!src.csvText || !src.csvText.trim()) {
+            anyFetchError = true;
+            src.status = 'error';
+          }
+        } catch (err) {
+          if (src.id === 'src-kmr-default' || src.templateKey === 'KMR') {
+            src.csvText = src.csvText && src.csvText.trim().length > 0 ? src.csvText : DEFAULT_KMR_CSV;
+            src.status = 'ok';
+          } else if (!src.csvText || !src.csvText.trim()) {
+            anyFetchError = true;
+            src.status = 'error';
+          }
+          console.warn(`Fetch gagal untuk ${src.code}:`, err);
+        }
+      }
+
+      appState.sources = ensureTemplateSourcesIntact(appState.sources);
+      saveLastUploadedDatabaseTemplate(appState.sources);
+      saveSettingsToStorage();
+      rebuildDashboardModel();
+
+      if (updatedCount > 0 && appState.dates.length > 0) {
+        const now = new Date();
+        const todayIsoKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+        const todayUtcTime = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+        const exactToday = appState.dates.find(d => d.key === todayIsoKey);
+        const targetDate = exactToday || appState.dates.reduce((best, item) =>
+          Math.abs(item.dateObj.getTime() - todayUtcTime) < Math.abs(best.dateObj.getTime() - todayUtcTime) ? item : best
+        );
+        if (targetDate) {
+          appState.selectedDateKey = targetDate.key;
+          renderAll();
+        }
+      }
+
+      if (syncIcon) syncIcon.classList.remove('animate-spin');
+
+      const nowStr = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      document.getElementById('lastSyncTimeText').textContent = `• Terakhir sync ${nowStr}`;
+
+      if (anyFetchError) {
+        setSyncIndicator('warning', 'Sebagian URL gagal diakses (memakai cache lokal)');
+        if (showFeedback) showToast('Gagal mengambil sebagian link Google Sheet. Pastikan link CSV publik.', 'error');
+      } else {
+        setSyncIndicator('ok', 'Terhubung • Data tersinkronisasi');
+        if (showFeedback) showToast('Data jadwal berhasil disinkronkan.');
+      }
+    }
+
+    function setSyncIndicator(state, message) {
+      const dot = document.getElementById('syncDot');
+      const text = document.getElementById('syncStatusText');
+      text.textContent = message;
+
+      dot.className = 'w-2.5 h-2.5 rounded-full shrink-0 ';
+      text.className = 'font-medium ';
+
+      if (state === 'ok') {
+        dot.className += 'bg-emerald-500 ring-4 ring-emerald-500/20';
+        text.className += 'text-emerald-700';
+      } else if (state === 'syncing') {
+        dot.className += 'bg-amber-400 ring-4 ring-amber-400/25 animate-pulse';
+        text.className += 'text-amber-700';
+      } else {
+        dot.className += 'bg-rose-500 ring-4 ring-rose-500/20';
+        text.className += 'text-rose-700';
+      }
+    }
+
+    function updateAutoSyncInterval(val) {
+      appState.autoSyncMs = parseInt(val, 10) || 0;
+      saveSettingsToStorage();
+      startAutoSyncLoop();
+      showToast(
+        appState.autoSyncMs > 0
+          ? `Auto-sync aktif setiap ${Math.round(appState.autoSyncMs / 3600000)} jam.`
+          : 'Auto-sync dinonaktifkan.'
+      );
+    }
+
+    function startAutoSyncLoop() {
+      if (appState.autoSyncTimer) {
+        clearInterval(appState.autoSyncTimer);
+        appState.autoSyncTimer = null;
+      }
+      if (appState.autoSyncMs > 0) {
+        appState.autoSyncTimer = setInterval(() => {
+          syncAllSources(false);
+        }, appState.autoSyncMs);
+      }
+    }
+
+    function saveSettingsToStorage() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({
+          sources: appState.sources,
+          autoSyncMs: appState.autoSyncMs
+        }));
+      } catch (_) {}
+    }
+
+    function loadSettingsFromStorage() {
+      getStoredOwnerPinHash();
+      const masterUrl = getSavedMasterSheetUrl();
+      saveMasterSheetUrl(masterUrl);
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) {
+          appState.sources = createDefaultTemplateSources().map(src => ({
+            ...src,
+            url: masterUrl
+          }));
+          return;
+        }
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed.sources) && parsed.sources.length > 0) {
+          const cleanedSources = parsed.sources.filter(s => !hasUnexpectedSampleName(s?.csvText));
+          appState.sources = ensureTemplateSourcesIntact(
+            cleanedSources.length > 0 ? cleanedSources : createDefaultTemplateSources()
+          ).map(src => ({
+            ...src,
+            url: masterUrl
+          }));
+        } else {
+          appState.sources = createDefaultTemplateSources().map(src => ({
+            ...src,
+            url: masterUrl
+          }));
+        }
+        if (typeof parsed.autoSyncMs === 'number') {
+          appState.autoSyncMs = parsed.autoSyncMs;
+        }
+      } catch (_) {
+        appState.sources = createDefaultTemplateSources().map(src => ({
+          ...src,
+          url: masterUrl
+        }));
+      }
+    }
+
+    function exportRecapCsv() {
+      const scopedBranches = getScopedBranches();
+      const targetWeeks = appState.selectedRecapWeekKey === 'ALL'
+        ? appState.weeks
+        : appState.weeks.filter(w => w.weekKey === appState.selectedRecapWeekKey);
+
+      const weeksToExport = targetWeeks.length > 0
+        ? targetWeeks
+        : [{
+            weekKey: 'ALL_DATES',
+            weeknumCode: 'REKAP',
+            rangeLabel: 'Semua Tanggal',
+            dates: appState.dates
+          }];
+
+      const headers = ['Employee ID', 'Nama', 'Cabang', 'Role', 'Status'];
+      weeksToExport.forEach(wInfo => {
+        const prefix = `${wInfo.weeknumCode} (${wInfo.rangeLabel})`;
+        headers.push(`${prefix} - S1`, `${prefix} - S2`, `${prefix} - Middle`, `${prefix} - LS`, `${prefix} - Total (LS x 2)`);
+      });
+
+      const lines = [headers.join(',')];
+
+      scopedBranches.forEach(branch => {
+        branch.staffList.forEach(staff => {
+          const row = [
+            staff.id,
+            staff.name,
+            branch.code,
+            staff.role,
+            staff.status
+          ];
+
+          weeksToExport.forEach(wInfo => {
+            const t = calculateTotalsForDates(staff, wInfo.dates);
+            const computedTotal = typeof t.weeknumTotal === 'number'
+              ? t.weeknumTotal
+              : ((t.S1 || 0) + (t.S2 || 0) + (t.MIDDLE || 0) + ((t.LS || 0) * 2));
+            row.push(t.S1, t.S2, t.MIDDLE, t.LS, computedTotal);
+          });
+
+          lines.push(row.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(','));
+        });
+      });
+
+      const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `rekap-shift-staff-weeknum-${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('File CSV rekapitulasi mingguan & weeknum berhasil diunduh.');
+    }
+
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toastContainer');
+      if (!container) return;
+      const toast = document.createElement('div');
+      const isError = type === 'error';
+      toast.className = `px-4 py-2.5 rounded-2xl shadow-lg text-xs sm:text-sm font-semibold text-white transition flex items-center gap-2 pointer-events-auto ${
+        isError ? 'bg-rose-600' : 'bg-forest-900'
+      }`;
+      toast.textContent = message;
+      container.appendChild(toast);
+
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(6px)';
+        setTimeout(() => toast.remove(), 250);
+      }, 2800);
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        closeSheetModal();
+        closeStaffDetailModal();
+        closeTalentaExportModal();
+      }
+    });
+
+    window.addEventListener('DOMContentLoaded', () => {
+      loadSettingsFromStorage();
+      rebuildDashboardModel();
+      startAutoSyncLoop();
+      if (appState.sources.some(s => Boolean(s.url))) {
+        syncAllSources(false);
+      }
+    });
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && appState.sources.some(s => Boolean(s.url))) {
+        syncAllSources(false);
+      }
+    });
+  </script>
+</body>
+</html>
