@@ -1057,6 +1057,24 @@ Siang : 2",,,,,,,
       const isBackup = Boolean(backupMatch) || shiftObj?.category === 'LAINNYA';
       let baseCode = backupMatch ? backupMatch[1].trim() : rawCode.replace(/\s*\(Back\s*up\)$/i, '').trim();
 
+      const knownBranchCodes = ['KMR', 'CBR', 'BGR', 'GDC', 'CBN', 'YSM', 'KWB', 'TBT', 'KWC', 'MKR', 'JTW', 'MTR', 'DPK', 'BDG', 'JKT', 'TNG', 'BKS'];
+      const detectedCode = knownBranchCodes.find(code =>
+        new RegExp(`\\b${code}\\b`, 'i').test(rawCode) || new RegExp(code, 'i').test(rawCode)
+      );
+
+      // Jika kode mengandung LS (mis. WKKMRLS, WKKWBLS, WKLS), ubah menjadi "LS <KODE_CABANG>"
+      const hasLsCode = /\bWK[A-Z0-9]*LS\b/i.test(baseCode) || /^LS(?:\b|[_\-\s]?[A-Z]{2,5})?$/i.test(baseCode) || (shiftObj?.category === 'LS' && /^WK/i.test(rawCode));
+      if (hasLsCode) {
+        const targetCode = detectedCode || branchUpper;
+        return targetCode ? `LS ${targetCode}` : 'LS';
+      }
+
+      // Jika kode diawali WK diikuti kode cabang tanpa LS (mis. WKCBN, WKYSM, WKKMR), ikuti saja kodenya
+      const wkBranchMatch = baseCode.match(/^WK([A-Z]{2,5})$/i);
+      if (wkBranchMatch) {
+        return `WK${wkBranchMatch[1].toUpperCase()}`;
+      }
+
       if (branchUpper === 'KWB' || /\bKWB\b/i.test(baseCode)) {
         baseCode = baseCode
           .replace(/\b(WD|WK)?KWB3\b/gi, 'S1')
@@ -1068,21 +1086,8 @@ Siang : 2",,,,,,,
         .replace(/^(?:WD|WK)(?:KMR|CBR|BGR|GDC|CBN|YSM|KWB|TBT|KWC|MKR|JTW|MTR|DPK|BDG|JKT|TNG|BKS)?S?1$/i, 'S1')
         .replace(/^(?:WD|WK)(?:KMR|CBR|BGR|GDC|CBN|YSM|KWB|TBT|KWC|MKR|JTW|MTR|DPK|BDG|JKT|TNG|BKS)?S?2$/i, 'S2')
         .replace(/^(?:WD|WK)(?:KMR|CBR|BGR|GDC|CBN|YSM|KWB|TBT|KWC|MKR|JTW|MTR|DPK|BDG|JKT|TNG|BKS)?S?3$/i, branchUpper === 'KWB' ? 'S1' : 'S3')
-        .replace(/\bWK[A-Z]{0,4}LS\b/gi, 'WKLS')
         .replace(/\bWKS\b/gi, 'WKLS')
-        .replace(/^WK(?:KMR|CBR|BGR|GDC|CBN|YSM|KWB|TBT|KWC|MKR|JTW|MTR|DPK)?(?:LS|S1|S2)?$/i, 'WKLS');
-
-      const knownBranchCodes = ['KMR', 'CBR', 'BGR', 'GDC', 'CBN', 'YSM', 'KWB', 'TBT', 'KWC', 'MKR', 'JTW', 'MTR', 'DPK', 'BDG', 'JKT', 'TNG', 'BKS'];
-      const detectedCode = knownBranchCodes.find(code =>
-        new RegExp(`\\b${code}\\b`, 'i').test(rawCode) || new RegExp(code, 'i').test(rawCode)
-      );
-
-      // Weekend LS (contoh: WKKWBLS, WKLS) tampilkan dengan kode cabang, mis. "LS KWB"
-      const isWeekendLs = /^WK[A-Z0-9]*LS$/i.test(rawCode) || (shiftObj?.category === 'LS' && /^WK/i.test(rawCode));
-      if (isWeekendLs) {
-        const targetCode = detectedCode || branchUpper;
-        return targetCode ? `LS ${targetCode}` : 'LS';
-      }
+        .replace(/^WK(?:KMR|CBR|BGR|GDC|CBN|YSM|KWB|TBT|KWC|MKR|JTW|MTR|DPK)?(?:S1|S2)?$/i, 'WKLS');
 
       if (isBackup) {
         const shiftKind = /WKLS|WK/i.test(rawCode)
