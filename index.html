@@ -1062,11 +1062,10 @@ Siang : 2",,,,,,,
         new RegExp(`\\b${code}\\b`, 'i').test(rawCode) || new RegExp(code, 'i').test(rawCode)
       );
 
-      // Jika kode mengandung LS (mis. WKKMRLS, WKKWBLS, WKLS), ubah menjadi "LS <KODE_CABANG>"
-      const hasLsCode = /\bWK[A-Z0-9]*LS\b/i.test(baseCode) || /^LS(?:\b|[_\-\s]?[A-Z]{2,5})?$/i.test(baseCode) || (shiftObj?.category === 'LS' && /^WK/i.test(rawCode));
+      // Kode LS selalu tampil sebagai "LS" saja tanpa kode cabang
+      const hasLsCode = /\bWK[A-Z0-9]*LS\b/i.test(baseCode) || /^LS(?:\b|[_\-\s]?[A-Z]{2,5})?$/i.test(baseCode) || shiftObj?.category === 'LS';
       if (hasLsCode) {
-        const targetCode = detectedCode || branchUpper;
-        return targetCode ? `LS ${targetCode}` : 'LS';
+        return 'LS';
       }
 
       // Jika kode diawali WK diikuti kode cabang tanpa LS (mis. WKCBN, WKYSM, WKKMR), ikuti saja kodenya
