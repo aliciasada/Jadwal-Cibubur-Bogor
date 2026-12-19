@@ -239,6 +239,71 @@
     <!-- 4. Branch Columns Grid (Daily Shift + Key Holder + Pagi/Siang) -->
     <section id="branchesGrid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-2.5 items-start"></section>
 
+    <!-- 4B. Rekap Jadwal per Klinik (Range 7 Hari) -->
+    <section id="clinic7DayRecapSection" class="bg-white/95 rounded-3xl border border-blush-200/80 shadow-xs p-4 sm:p-6 space-y-4">
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-blush-100 pb-4">
+        <div>
+          <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-forest-50 text-forest-800 border border-emerald-200/80 mb-1">
+            Siap Share Grup
+          </span>
+          <h2 class="text-base sm:text-lg font-bold text-slate-900">Rekap Jadwal per Klinik</h2>
+          <p id="clinic7DaySubtitle" class="text-xs text-slate-500 mt-0.5">
+            Pilih klinik dan rentang tanggal (kosong secara default) untuk rekap jadwal semua staff yang siap di-share ke grup
+          </p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <select
+            id="clinic7DayBranchSelect"
+            onchange="handleClinic7DayFilterChange()"
+            class="px-3 py-2 rounded-xl border border-blush-200 bg-blush-50/40 hover:bg-white text-xs sm:text-sm font-bold text-slate-800 outline-none focus:border-forest-700 transition cursor-pointer"
+          ></select>
+
+          <div class="inline-flex items-center rounded-xl border border-blush-200 bg-white overflow-hidden">
+            <input
+              id="clinic7DayStartInput"
+              type="date"
+              aria-label="Tanggal Mulai"
+              onchange="handleClinic7DayFilterChange()"
+              class="px-2.5 py-1.5 text-xs sm:text-sm font-semibold text-slate-800 outline-none"
+            />
+            <span class="px-1.5 text-xs font-bold text-slate-400">s/d</span>
+            <input
+              id="clinic7DayEndInput"
+              type="date"
+              aria-label="Tanggal Akhir"
+              onchange="handleClinic7DayFilterChange()"
+              class="px-2.5 py-1.5 text-xs sm:text-sm font-semibold text-slate-800 outline-none"
+            />
+          </div>
+
+          <button
+            type="button"
+            onclick="resetClinic7DayRange()"
+            class="px-3 py-2 rounded-xl text-xs font-semibold border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 transition cursor-pointer"
+          >
+            Kosongkan
+          </button>
+
+          <button
+            type="button"
+            onclick="downloadClinic7DayScreenshot()"
+            class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-forest-800 hover:bg-forest-700 text-white shadow-xs transition cursor-pointer"
+            title="Simpan rekap jadwal klinik sebagai gambar PNG"
+          >
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+            </svg>
+            <span>Simpan Gambar (PNG)</span>
+          </button>
+        </div>
+      </div>
+
+      <div id="clinic7DaySummaryCards" class="grid grid-cols-2 sm:grid-cols-5 gap-2.5"></div>
+      <div id="clinic7DayMatrixContainer" class="space-y-4"></div>
+    </section>
+
     <!-- 5. Staff Shift Recap Table (Total Rekap Jumlah Tiap Jenis Shift Setiap Staff) -->
     <section class="space-y-4">
       <div class="bg-white/95 rounded-2xl border border-blush-200/70 shadow-xs p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -879,6 +944,9 @@ Siang : 2",,,,,,,
       selectedBranchCode: 'ALL',
       selectedShiftFilter: 'ALL',
       selectedRecapWeekKey: 'ALL',
+      clinic7DayBranchCode: '',
+      clinic7DayStartDate: '',
+      clinic7DayEndDate: '',
       selectedRangeStaffKey: '',
       rangeStartDate: '',
       rangeEndDate: '',
@@ -886,6 +954,346 @@ Siang : 2",,,,,,,
       autoSyncMs: 3600000,
       autoSyncTimer: null
     };
+
+    function syncClinic7DayControls() {
+      const branchSel = document.getElementById('clinic7DayBranchSelect');
+      const startInp = document.getElementById('clinic7DayStartInput');
+      const endInp = document.getElementById('clinic7DayEndInput');
+
+      if (!appState.clinic7DayBranchCode && appState.branches.length > 0) {
+        appState.clinic7DayBranchCode = appState.selectedBranchCode !== 'ALL'
+          ? appState.selectedBranchCode
+          : appState.branches[0].code;
+      } else if (
+        appState.clinic7DayBranchCode &&
+        !appState.branches.some(b => b.code === appState.clinic7DayBranchCode)
+      ) {
+        appState.clinic7DayBranchCode = appState.branches[0]?.code || '';
+      }
+
+      if (branchSel) {
+        const opts = appState.branches.map(b => {
+          const sel = b.code === appState.clinic7DayBranchCode ? 'selected' : '';
+          return `<option value="${escapeHtml(b.code)}" ${sel}>${escapeHtml(b.code)} - ${escapeHtml(b.name)} (${b.staffCount})</option>`;
+        });
+        branchSel.innerHTML = opts.length > 0
+          ? opts.join('')
+          : `<option value="">Belum ada klinik</option>`;
+        branchSel.value = appState.clinic7DayBranchCode;
+      }
+
+      if (startInp) startInp.value = appState.clinic7DayStartDate || '';
+      if (endInp) endInp.value = appState.clinic7DayEndDate || '';
+    }
+
+    function resetClinic7DayRange() {
+      appState.clinic7DayStartDate = '';
+      appState.clinic7DayEndDate = '';
+      const startInp = document.getElementById('clinic7DayStartInput');
+      const endInp = document.getElementById('clinic7DayEndInput');
+      if (startInp) startInp.value = '';
+      if (endInp) endInp.value = '';
+      renderClinic7DayRecap();
+    }
+
+    function handleClinic7DayFilterChange() {
+      const branchSel = document.getElementById('clinic7DayBranchSelect');
+      const startInp = document.getElementById('clinic7DayStartInput');
+      const endInp = document.getElementById('clinic7DayEndInput');
+      appState.clinic7DayBranchCode = String(branchSel?.value || '').trim();
+      appState.clinic7DayStartDate = String(startInp?.value || '').trim();
+      appState.clinic7DayEndDate = String(endInp?.value || '').trim();
+      renderClinic7DayRecap();
+    }
+
+    function getClinicRangeDates(startKey, endKey) {
+      const startNorm = normalizeTalentaRangeInputValue(startKey);
+      const endNorm = normalizeTalentaRangeInputValue(endKey);
+      if (!startNorm || !endNorm || startNorm > endNorm) return [];
+
+      const [sy, sm, sd] = startNorm.split('-').map(n => parseInt(n, 10));
+      const [ey, em, ed] = endNorm.split('-').map(n => parseInt(n, 10));
+      const cur = new Date(Date.UTC(sy, sm - 1, sd));
+      const end = new Date(Date.UTC(ey, em - 1, ed));
+
+      const list = [];
+      let guard = 0;
+      while (cur.getTime() <= end.getTime() && guard < 62) {
+        list.push(buildDateMeta(cur));
+        cur.setUTCDate(cur.getUTCDate() + 1);
+        guard++;
+      }
+      return list;
+    }
+
+    function buildClinicRangeGroupText(branch, dayList, staffRows) {
+      const lines = [
+        `*REKAP JADWAL ${branch.code} (${branch.name})*`,
+        `Periode: ${dayList[0].fullLabel} s/d ${dayList[dayList.length - 1].fullLabel}`,
+        ''
+      ];
+
+      staffRows.forEach((staff, idx) => {
+        const dayParts = dayList.map(d => {
+          const sh = staff.scheduleByDate?.[d.key]?.displayCode || '-';
+          return `${d.shortDay} ${d.day}/${d.month + 1}: ${sh}`;
+        });
+        lines.push(`${idx + 1}. *${staff.name}* (${staff.role})`);
+        lines.push(`   ${dayParts.join(' | ')}`);
+      });
+
+      return lines.join('\n');
+    }
+
+    function copyClinicRangeGroupText() {
+      const branch = appState.branches.find(b => b.code === appState.clinic7DayBranchCode) || appState.branches[0];
+      const dayList = getClinicRangeDates(appState.clinic7DayStartDate, appState.clinic7DayEndDate);
+      if (!branch || dayList.length === 0) {
+        showToast('Pilih klinik serta Tanggal Mulai dan Tanggal Akhir terlebih dahulu.', 'error');
+        return;
+      }
+
+      const staffRows = branch.staffList.filter(staff => {
+        if (!appState.searchQuery) return true;
+        const hay = `${staff.name} ${staff.role} ${staff.status}`.toLowerCase();
+        return hay.includes(appState.searchQuery);
+      });
+
+      const text = buildClinicRangeGroupText(branch, dayList, staffRows);
+      const helper = document.createElement('textarea');
+      helper.value = text;
+      helper.setAttribute('readonly', '');
+      helper.style.position = 'fixed';
+      helper.style.opacity = '0';
+      document.body.appendChild(helper);
+      helper.select();
+      try {
+        const ok = document.execCommand('copy');
+        if (ok) showToast('Rekap jadwal klinik berhasil disalin untuk grup.');
+        else showToast('Gagal menyalin otomatis.', 'error');
+      } catch (_) {
+        showToast('Gagal menyalin otomatis.', 'error');
+      } finally {
+        helper.remove();
+      }
+    }
+
+    function renderClinic7DayRecap() {
+      const summaryEl = document.getElementById('clinic7DaySummaryCards');
+      const containerEl = document.getElementById('clinic7DayMatrixContainer');
+      const subtitleEl = document.getElementById('clinic7DaySubtitle');
+      if (!summaryEl || !containerEl) return;
+
+      const branch = appState.branches.find(b => b.code === appState.clinic7DayBranchCode) || appState.branches[0] || null;
+      const startKey = appState.clinic7DayStartDate;
+      const endKey = appState.clinic7DayEndDate;
+
+      if (!branch || !startKey || !endKey) {
+        if (subtitleEl) {
+          subtitleEl.textContent = 'Pilih klinik serta Tanggal Mulai dan Tanggal Akhir (kosong secara default) untuk rekap jadwal semua staff.';
+        }
+        summaryEl.innerHTML = '';
+        containerEl.innerHTML = `
+          <div class="rounded-2xl border border-dashed border-blush-200 bg-blush-50/30 p-6 text-center text-xs sm:text-sm text-slate-500">
+            Range tanggal masih kosong • Pilih <span class="font-bold text-slate-700">Tanggal Mulai</span> dan <span class="font-bold text-slate-700">Tanggal Akhir</span> sesuai kebutuhan grup.
+          </div>
+        `;
+        return;
+      }
+
+      if (startKey > endKey) {
+        summaryEl.innerHTML = '';
+        containerEl.innerHTML = `
+          <div class="rounded-2xl border border-rose-200 bg-rose-50/60 p-4 text-center text-xs sm:text-sm font-semibold text-rose-700">
+            Tanggal mulai tidak boleh lebih besar daripada tanggal akhir.
+          </div>
+        `;
+        return;
+      }
+
+      const dayList = getClinicRangeDates(startKey, endKey);
+      if (dayList.length === 0) return;
+
+      if (subtitleEl) {
+        subtitleEl.textContent = `Klinik ${branch.code} (${branch.name}) • ${dayList[0].fullLabel} s/d ${dayList[dayList.length - 1].fullLabel} (${dayList.length} hari)`;
+      }
+
+      const staffRows = branch.staffList.filter(staff => {
+        if (!appState.searchQuery) return true;
+        const hay = `${staff.name} ${staff.role} ${staff.status}`.toLowerCase();
+        return hay.includes(appState.searchQuery);
+      });
+
+      summaryEl.innerHTML = '';
+
+      const rowsHtml = staffRows.length > 0
+        ? staffRows.map((staff, idx) => {
+            const pillsHtml = dayList.map(d => {
+              const sh = staff.scheduleByDate?.[d.key] || { category: 'BELUM_DIISI', displayCode: '-' };
+              const style = getShiftCardStyle(sh);
+              const compactCode = String(sh.displayCode || '-')
+                .replace(/^WD[A-Z]{2,4}/i, 'S')
+                .replace(/^WK[A-Z]{2,4}/i, 'WK')
+                .replace(/\s*\(Back up\)/i, '*');
+              return `
+                <div class="rounded-lg border px-1.5 py-1 text-center min-w-[64px] shrink-0 ${style.cardClass}" title="${escapeHtml(d.fullLabel)}: ${escapeHtml(sh.displayCode)}">
+                  <div class="text-[8px] font-bold text-slate-500 leading-none">${escapeHtml(d.shortDay)} ${d.day}/${d.month + 1}</div>
+                  <div class="text-[9px] font-extrabold mt-0.5 truncate ${style.badgeClass} rounded px-1 py-0.5 leading-tight">
+                    ${escapeHtml(compactCode)}
+                  </div>
+                </div>
+              `;
+            }).join('');
+
+            return `
+              <div class="rounded-xl border border-blush-200/80 bg-white px-2.5 py-2 flex flex-col lg:flex-row lg:items-center gap-2 shadow-2xs">
+                <div class="lg:w-56 shrink-0 min-w-0">
+                  <div class="text-xs font-extrabold text-slate-900 truncate">${idx + 1}. ${escapeHtml(staff.name)}</div>
+                  <div class="text-[10px] text-slate-500 truncate">${escapeHtml(staff.role)}</div>
+                </div>
+                <div class="flex-1 flex items-center gap-1 overflow-x-auto custom-scrollbar pb-0.5">
+                  ${pillsHtml}
+                </div>
+              </div>
+            `;
+          }).join('')
+        : `
+          <div class="rounded-2xl border border-dashed border-slate-200 p-6 text-center text-xs text-slate-400">
+            Tidak ada staff yang cocok pada klinik ini.
+          </div>
+        `;
+
+      containerEl.innerHTML = `
+        <div class="space-y-1.5">
+          ${rowsHtml}
+        </div>
+      `;
+    }
+
+    function downloadClinic7DayScreenshot() {
+      const branch = appState.branches.find(b => b.code === appState.clinic7DayBranchCode) || appState.branches[0];
+      const dayList = getClinicRangeDates(appState.clinic7DayStartDate, appState.clinic7DayEndDate);
+      if (!branch || dayList.length === 0) {
+        showToast('Pilih klinik serta Tanggal Mulai dan Tanggal Akhir terlebih dahulu.', 'error');
+        return;
+      }
+
+      const staffRows = branch.staffList.filter(staff => {
+        if (!appState.searchQuery) return true;
+        const hay = `${staff.name} ${staff.role} ${staff.status}`.toLowerCase();
+        return hay.includes(appState.searchQuery);
+      });
+
+      const shiftPalette = {
+        S1: { bg: '#d1fae5', text: '#065f46' },
+        S2: { bg: '#e0f2fe', text: '#075985' },
+        S3: { bg: '#e0e7ff', text: '#3730a3' },
+        LS: { bg: '#fef3c7', text: '#78350f' },
+        MIDDLE: { bg: '#f3e8ff', text: '#6b21a8' },
+        LAINNYA: { bg: '#fce7f3', text: '#831843' },
+        DAYOFF: { bg: '#e2e8f0', text: '#334155' },
+        CUTI: { bg: '#ffe4e6', text: '#9f1239' },
+        BELUM_DIISI: { bg: '#f1f5f9', text: '#64748b' }
+      };
+
+      const shortenShift = (code) => String(code || '-')
+        .replace(/^WD[A-Z]{2,4}/i, 'S')
+        .replace(/^WK[A-Z]{2,4}/i, 'WK')
+        .replace(/\s*\(Back up\)/i, '*')
+        .slice(0, 7);
+
+      const pad = 10;
+      const dayCount = Math.max(1, dayList.length);
+      const nameColW = 148;
+      const cellW = 54;
+      const headerH = 38;
+      const rowH = 26;
+      const totalW = pad * 2 + nameColW + (dayCount * cellW);
+      const totalH = pad * 2 + headerH + Math.max(1, staffRows.length) * rowH;
+
+      const canvas = document.createElement('canvas');
+      canvas.width = totalW;
+      canvas.height = totalH;
+
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, totalW, totalH);
+
+      // Header ringkas (klinik + periode)
+      ctx.fillStyle = '#1e4624';
+      ctx.fillRect(pad, pad, totalW - pad * 2, headerH);
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '700 12px Inter, sans-serif';
+      ctx.fillText(`${branch.code} - ${branch.name}`, pad + 8, pad + 16);
+
+      ctx.fillStyle = '#fbcfe8';
+      ctx.font = '500 10px Inter, sans-serif';
+      ctx.fillText(`${dayList[0].day}/${dayList[0].month + 1} - ${dayList[dayList.length - 1].day}/${dayList[dayList.length - 1].month + 1} (${dayCount} hr)`, pad + 8, pad + 30);
+
+      const tableTop = pad + headerH;
+
+      // Baris header tanggal
+      ctx.fillStyle = '#fdf2f8';
+      ctx.fillRect(pad, tableTop, nameColW, rowH);
+      ctx.strokeStyle = '#e2e8f0';
+      ctx.strokeRect(pad, tableTop, nameColW, rowH);
+      ctx.fillStyle = '#0f172a';
+      ctx.font = '700 10px Inter, sans-serif';
+      ctx.fillText('Staff', pad + 6, tableTop + 17);
+
+      dayList.forEach((d, i) => {
+        const x = pad + nameColW + i * cellW;
+        ctx.fillStyle = '#fdf2f8';
+        ctx.fillRect(x, tableTop, cellW, rowH);
+        ctx.strokeStyle = '#e2e8f0';
+        ctx.strokeRect(x, tableTop, cellW, rowH);
+        ctx.fillStyle = '#334155';
+        ctx.font = '700 9px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(`${d.shortDay} ${d.day}/${d.month + 1}`, x + cellW / 2, tableTop + 16);
+        ctx.textAlign = 'left';
+      });
+
+      // Baris jadwal per staff (compact)
+      staffRows.forEach((staff, rIdx) => {
+        const y = tableTop + (rIdx + 1) * rowH;
+
+        ctx.fillStyle = rIdx % 2 === 0 ? '#ffffff' : '#f8fafc';
+        ctx.fillRect(pad, y, nameColW, rowH);
+        ctx.strokeStyle = '#e2e8f0';
+        ctx.strokeRect(pad, y, nameColW, rowH);
+
+        ctx.fillStyle = '#0f172a';
+        ctx.font = '600 10px Inter, sans-serif';
+        ctx.fillText(`${rIdx + 1}. ${staff.name}`.slice(0, 22), pad + 6, y + 17);
+
+        dayList.forEach((d, cIdx) => {
+          const x = pad + nameColW + cIdx * cellW;
+          const sh = staff.scheduleByDate?.[d.key] || { category: 'BELUM_DIISI', displayCode: '-' };
+          const pal = shiftPalette[sh.category] || shiftPalette.BELUM_DIISI;
+
+          ctx.fillStyle = pal.bg;
+          ctx.fillRect(x, y, cellW, rowH);
+          ctx.strokeStyle = '#e2e8f0';
+          ctx.strokeRect(x, y, cellW, rowH);
+
+          ctx.fillStyle = pal.text;
+          ctx.font = '700 9px Inter, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(shortenShift(sh.displayCode), x + cellW / 2, y + 17);
+          ctx.textAlign = 'left';
+        });
+      });
+
+      const link = document.createElement('a');
+      link.download = `rekap-${branch.code.toLowerCase()}-${dayList[0].key}-sd-${dayList[dayList.length - 1].key}.png`;
+      link.href = canvas.toDataURL('image/png');
+      link.click();
+      showToast(`Gambar PNG simpel rekap ${branch.code} disimpan.`);
+    }
 
     function resetStaffRangeTemplate() {
       appState.selectedRangeStaffKey = '';
@@ -1121,7 +1529,6 @@ Siang : 2",,,,,,,
         return { code: fallbackCode, name: fallbackName };
       }
 
-      // Cegah angka tahun/kode numerik seperti "2025..." atau tanggal terbaca sebagai nama/kode cabang
       if (/^\d{4}(\s*[-/]\s*\d{1,2}){0,2}$/.test(cleaned) || /^20\d{2}\b/.test(cleaned)) {
         return { code: fallbackCode, name: fallbackName };
       }
@@ -1178,7 +1585,6 @@ Siang : 2",,,,,,,
 
       const beforeSlash = text.split('/')[0].trim();
 
-      // Format YYYY-MM-DD atau YYYY/MM/DD
       const isoMatch = beforeSlash.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/);
       if (isoMatch) {
         const y = parseInt(isoMatch[1], 10);
@@ -1188,8 +1594,6 @@ Siang : 2",,,,,,,
         if (!Number.isNaN(dt.getTime())) return dt;
       }
 
-      // Format M/D/YYYY atau MM/DD/YYYY (contoh: 11/30/2026, 12/1/2026) apabila angka pertama <= 12 dan angka kedua > 12,
-      // atau format D/M/YYYY / DD/MM/YYYY bila angka pertama > 12
       const slashPartsMatch = text.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
       if (slashPartsMatch) {
         const firstNum = parseInt(slashPartsMatch[1], 10);
@@ -1216,7 +1620,6 @@ Siang : 2",,,,,,,
         }
       }
 
-      // Format DD-MM-YYYY
       const dmyNumMatch = beforeSlash.match(/^(\d{1,2})-(\d{1,2})-(\d{4})$/);
       if (dmyNumMatch) {
         const d = parseInt(dmyNumMatch[1], 10);
@@ -1226,7 +1629,6 @@ Siang : 2",,,,,,,
         if (!Number.isNaN(dt.getTime())) return dt;
       }
 
-      // Format "23 November 2026" atau "23 Nov 2026"
       const idTextMatch = beforeSlash.match(/^(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})$/);
       if (idTextMatch) {
         const d = parseInt(idTextMatch[1], 10);
@@ -1248,9 +1650,6 @@ Siang : 2",,,,,,,
       return `${y}-${m}-${d}`;
     }
 
-    /**
-     * Menormalkan nilai tanggal ke format YYYY-MM-DD (contoh: 2026-12-08) jika bisa diparsing.
-     */
     function formatToIsoDateString(rawVal) {
       const text = String(rawVal || '').trim();
       if (!text) return '';
@@ -1288,9 +1687,6 @@ Siang : 2",,,,,,,
       };
     }
 
-    /**
-     * Menghitung informasi minggu Senin–Minggu (ISO weeknum) untuk objek Date UTC.
-     */
     function getMondayToSundayWeekInfo(dateObj) {
       const dt = new Date(Date.UTC(dateObj.getUTCFullYear(), dateObj.getUTCMonth(), dateObj.getUTCDate()));
       const day = dt.getUTCDay();
@@ -1298,7 +1694,6 @@ Siang : 2",,,,,,,
       const monday = new Date(dt.getTime() + diffToMonday * 86400000);
       const sunday = new Date(monday.getTime() + 6 * 86400000);
 
-      // Hitung nomor minggu ISO berbasis Kamis dari minggu Senin–Minggu ini
       const thursday = new Date(monday.getTime() + 3 * 86400000);
       const isoYear = thursday.getUTCFullYear();
       const firstThursday = new Date(Date.UTC(isoYear, 0, 4));
@@ -1339,14 +1734,6 @@ Siang : 2",,,,,,,
       return Array.from(weekMap.values()).sort((a, b) => a.weekKey.localeCompare(b.weekKey));
     }
 
-    /**
-     * Mengklasifikasikan kode shift mentah ke kategori standar dashboard.
-     * - Angka 1 atau 3 -> Shift 1 (S1)
-     * - Angka 2 -> Shift 2 (S2)
-     * - Middle -> Shift Middle (MIDDLE)
-     * - LS -> Long Shift (LS)
-     * - Kode shift tidak sesuai kode cabang -> Back up / Cabang Lainnya (LAINNYA)
-     */
     function classifyShiftCode(rawCode, expectedBranchCode = '') {
       const raw = String(rawCode || '').trim();
       const upper = raw.toUpperCase();
@@ -1361,8 +1748,6 @@ Siang : 2",,,,,,,
         return { category: 'CUTI', displayCode: upper };
       }
 
-      // Periksa apakah kode shift menyebut kode cabang lain yang berbeda dari cabang aktif
-      // Contoh: tim KMR dengan jadwal WKGDCLS -> mengandung kode cabang GDC (berbeda dari KMR) -> Back up
       const branchCodeClean = String(expectedBranchCode || '').trim().toUpperCase();
       const knownBranchCodes = ['KMR', 'CBR', 'BGR', 'GDC', 'CBN', 'YSM', 'KWB', 'TBT', 'KWC', 'MKR', 'JTW', 'MTR', 'DPK', 'BDG', 'JKT', 'TNG', 'BKS'];
       const detectedBranchCodes = knownBranchCodes.filter(code => upper.includes(code));
@@ -1372,12 +1757,7 @@ Siang : 2",,,,,,,
         return { category: 'LAINNYA', displayCode: `${upper} (Back up)` };
       }
 
-      // Kata/kode LS (termasuk gabungan seperti WDCBRS1LS / WKKMRLS) selalu dibaca sebagai Long Shift
       if (/LS|LONG\s*SHIFT/i.test(upper)) {
-        return { category: 'LS', displayCode: upper };
-      }
-
-      if (/\bLS\b|LONG\s*SHIFT/i.test(upper)) {
         return { category: 'LS', displayCode: upper };
       }
       if (/\bMIDDLE\b|\bMID\b|\bSM\b/i.test(upper)) {
@@ -1392,9 +1772,6 @@ Siang : 2",,,,,,,
       return { category: 'LAINNYA', displayCode: upper };
     }
 
-    /**
-     * Mengekstrak pemegang kunci (PIC Kunci) serta info Pagi/Siang dari sel header tanggal.
-     */
     function extractKeyHolderAndCounts(dateHeaderText, keteranganRow) {
       let keyHolder = '-';
       let pagiCount = null;
@@ -1431,13 +1808,9 @@ Siang : 2",,,,,,,
       return { keyHolder, pagiCount, siangCount };
     }
 
-    /**
-     * Memecah satu tabel/CSV menjadi satu atau beberapa blok cabang (misalnya blok terpisah KMR dan CBR).
-     */
     function splitCsvIntoBranchBlocks(rows, fallbackCode, fallbackName) {
       if (!Array.isArray(rows) || rows.length === 0) return [];
 
-      // Deteksi baris header tabel staff secara fleksibel (mendukung header eksplisit maupun baris yang diikuti data shift/tanggal)
       const headerIndices = [];
       for (let i = 0; i < rows.length; i++) {
         const r = rows[i] || [];
@@ -1460,11 +1833,9 @@ Siang : 2",,,,,,,
       }
 
       return headerIndices.map((hdrIdx, idx) => {
-        // Mulai blok cabang hanya dari batas akhir blok sebelumnya atau baris judul cabang sebelum headerRowIdx
         const prevHeaderIdx = idx === 0 ? -1 : headerIndices[idx - 1];
         let blockStartIdx = 0;
         if (idx > 0) {
-          // Cari baris judul cabang di antara header sebelumnya dan header saat ini, hindari menyerap baris data karyawan
           blockStartIdx = prevHeaderIdx + 1;
           for (let scanIdx = hdrIdx - 1; scanIdx > prevHeaderIdx; scanIdx--) {
             const scanRow = rows[scanIdx] || [];
@@ -1500,12 +1871,10 @@ Siang : 2",,,,,,,
           const colBCell = sanitizeBranchTitleText(rowCells[1] || '');
           const colCCell = sanitizeBranchTitleText(rowCells[2] || '');
 
-          // Lewati baris yang menyerupai data karyawan (ID angka panjang + nama + tanggal bergabung/role)
           if (/^\d{6,}$/.test(colACell) || /^\d{4}[-/]\d{1,2}[-/]\d{1,2}$/.test(colCCell)) {
             continue;
           }
 
-          // Abaikan nilai numerik/ID seperti 2025 atau 20259362 agar tidak menjadi nama/kode cabang
           const isNumericOrIdLike = /^\d{4,}$/.test(colACell) || /^20\d{2}\b/.test(colACell);
           if (
             colACell &&
@@ -1549,9 +1918,6 @@ Siang : 2",,,,,,,
       });
     }
 
-    /**
-     * Mem-parsing satu blok cabang menjadi objek cabang terstruktur.
-     */
     function parseSingleBranchBlock(block, sourceId, fallbackCode, fallbackName) {
       const rows = block.rows || [];
       const hdrIdx = block.headerRowIdx;
@@ -1566,7 +1932,6 @@ Siang : 2",,,,,,,
       const orgColIdx = headerRow.findIndex(c => /^organization$/i.test(String(c || '').trim()));
       const empStatusColIdx = headerRow.findIndex(c => /^employment\s*status$/i.test(String(c || '').trim()));
 
-      // Cari baris tanggal secara menyeluruh di blok (di atas header, sejajar header, atau di bawah header)
       let dateRowIdx = -1;
       let dateColumns = [];
 
@@ -1598,7 +1963,6 @@ Siang : 2",,,,,,,
         }
       }
 
-      // Cari baris KETERANGAN (PIC Kunci) & baris Pagi/Siang khusus di dalam blok cabang ini
       let ketRow = null;
       let pagiSiangRow = null;
       for (let rIdx = 0; rIdx < rows.length; rIdx++) {
@@ -1624,7 +1988,6 @@ Siang : 2",,,,,,,
         const combinedPs = `${rawHeader || ''} ${psVal || ''}`.trim();
         const extracted = extractKeyHolderAndCounts(combinedPs, ketVal);
 
-        // Bila sel kolom tanggal di baris KETERANGAN kosong, cari nilai PIC Kunci terdekat pada baris KETERANGAN di blok yang sama
         if ((!extracted.keyHolder || extracted.keyHolder === '-') && ketRow) {
           const fallbackKetCell = ketRow.find((c, idx) => idx >= 6 && /pic\s*kunci/i.test(String(c || '')));
           if (fallbackKetCell) {
@@ -1655,7 +2018,6 @@ Siang : 2",,,,,,,
         const status = (statusColIdx >= 0 && r[statusColIdx]) ? String(r[statusColIdx]).trim() : '';
         const joinDate = (joinColIdx >= 0 && r[joinColIdx]) ? String(r[joinColIdx]).trim() : '';
 
-        // Ambil Branch, Organization, dan Employment Status dari kolom H (idx 7), I (idx 8), J (idx 9) bila tersedia
         const colHVal = String(r[7] || '').trim();
         const colIVal = String(r[8] || '').trim();
         const colJVal = String(r[9] || '').trim();
@@ -1669,7 +2031,6 @@ Siang : 2",,,,,,,
           ? String(r[empStatusColIdx]).trim()
           : ((colJVal && !/^(WD|WK|DAYOFF|CUTI|LS|MIDDLE)/i.test(colJVal)) ? colJVal : '');
 
-        // Deteksi fallback kolom shift apabila baris tanggal berada pada format non-standar atau bergeser
         const knownColIndices = new Set([idColIdx, nameColIdx, roleColIdx, statusColIdx, joinColIdx, branchColIdx, orgColIdx, empStatusColIdx].filter(i => i >= 0));
         const fallbackShiftCols = [];
         if (dateColumns.length === 0) {
@@ -1700,7 +2061,6 @@ Siang : 2",,,,,,,
           });
         }
 
-        // Pastikan setiap tanggal global yang sudah dikenali terisi minimal objek shift valid
         appState.dates.forEach(dMeta => {
           if (!scheduleByDate[dMeta.key]) {
             const rawExisting = rawScheduleByDate[dMeta.key] || '';
@@ -1738,10 +2098,6 @@ Siang : 2",,,,,,,
       };
     }
 
-    /**
-     * Menghitung rekap shift untuk seorang staff pada daftar tanggal tertentu.
-     * Rumus Total Weeknum: S1 + S2 + Middle + (LS * 2).
-     */
     function calculateTotalsForDates(staff, dateList) {
       const totals = {
         S1: 0,
@@ -1764,9 +2120,6 @@ Siang : 2",,,,,,,
       return totals;
     }
 
-    /**
-     * Menyusun ulang seluruh model data dashboard dari appState.sources.
-     */
     function rebuildDashboardModel() {
       const branchMap = new Map();
       const dateMap = new Map();
@@ -1827,7 +2180,6 @@ Siang : 2",,,,,,,
       appState.dates = sortedDates;
       appState.weeks = buildWeeksFromDates(sortedDates);
 
-      // Sinkronkan ulang pemetaan scheduleByDate tiap staff terhadap sortedDates agar tidak ada tanggal yang terlewat
       const branchesList = Array.from(branchMap.values());
       branchesList.forEach(b => {
         b.staffList.forEach(s => {
@@ -1899,6 +2251,8 @@ Siang : 2",,,,,,,
       renderHeroBanner();
       renderBranchTabs();
       renderBranchesGrid();
+      syncClinic7DayControls();
+      renderClinic7DayRecap();
       renderRecapWeekDropdown();
       renderStaffRecapTable();
       syncStaffRangeControls();
@@ -1906,9 +2260,6 @@ Siang : 2",,,,,,,
       updateFilterBadge();
     }
 
-    /**
-     * Render dropdown pilihan Tanggal, Bulan, dan Tahun untuk lompat cepat pada deret tanggal.
-     */
     function renderQuickDateJumpSelectors() {
       const daySelect = document.getElementById('quickJumpDaySelect');
       const monthSelect = document.getElementById('quickJumpMonthSelect');
@@ -1952,9 +2303,6 @@ Siang : 2",,,,,,,
         .join('');
     }
 
-    /**
-     * Memilih tanggal terdekat atau persis sesuai pilihan Tanggal, Bulan, dan Tahun lalu menggulir strip ke posisi tersebut.
-     */
     function handleQuickDateJumpChange() {
       const dayVal = document.getElementById('quickJumpDaySelect')?.value;
       const monthVal = document.getElementById('quickJumpMonthSelect')?.value;
@@ -1970,7 +2318,6 @@ Siang : 2",,,,,,,
 
       const targetKey = `${String(targetYear).padStart(4, '0')}-${String(targetMonth + 1).padStart(2, '0')}-${String(targetDay).padStart(2, '0')}`;
 
-      // Cari tanggal persis atau tanggal terdekat yang tersedia pada appState.dates
       let chosen = appState.dates.find(d => d.key === targetKey);
       if (!chosen) {
         const sameMonthAndYear = appState.dates.filter(d => d.year === targetYear && d.month === targetMonth);
@@ -1997,9 +2344,6 @@ Siang : 2",,,,,,,
       }
     }
 
-    /**
-     * 1. Render Date Strip Selector
-     */
     function renderDateStrip() {
       const container = document.getElementById('dateStripContainer');
       if (!container) return;
@@ -2061,9 +2405,6 @@ Siang : 2",,,,,,,
       }
     }
 
-    /**
-     * 2. Render Hero Banner dengan statistik shift real-time pada tanggal terpilih
-     */
     function renderHeroBanner() {
       const selectedDate = getSelectedDateObj();
       const scopedBranches = getScopedBranches();
@@ -2139,9 +2480,6 @@ Siang : 2",,,,,,,
       updateFilterBadge();
     }
 
-    /**
-     * 3. Render Branch Filter Tabs
-     */
     function renderBranchTabs() {
       const container = document.getElementById('branchTabsContainer');
       if (!container) return;
@@ -2185,9 +2523,14 @@ Siang : 2",,,,,,,
 
     function selectBranch(code) {
       appState.selectedBranchCode = code;
+      if (code !== 'ALL') {
+        appState.clinic7DayBranchCode = code;
+      }
       renderBranchTabs();
       renderHeroBanner();
       renderBranchesGrid();
+      syncClinic7DayControls();
+      renderClinic7DayRecap();
       renderStaffRecapTable();
       updateFilterBadge();
     }
@@ -2197,6 +2540,7 @@ Siang : 2",,,,,,,
       const clearBtn = document.getElementById('btnClearSearch');
       clearBtn.classList.toggle('hidden', !appState.searchQuery);
       renderBranchesGrid();
+      renderClinic7DayRecap();
       renderStaffRecapTable();
       updateFilterBadge();
     }
@@ -2288,9 +2632,6 @@ Siang : 2",,,,,,,
       }
     }
 
-    /**
-     * 4. Render Grid Kartu Cabang (Key Holder + Pagi/Siang + Daftar Staff per Shift)
-     */
     function renderBranchesGrid() {
       const grid = document.getElementById('branchesGrid');
       const selectedDate = getSelectedDateObj();
@@ -2324,7 +2665,6 @@ Siang : 2",,,,,,,
           keyHolder: resolvedHolder
         };
 
-        // Hitung Pagi & Siang khusus staff Perawat Gigi; LS dihitung ke Pagi dan Siang sekaligus
         let nursePagiCount = 0;
         let nurseSiangCount = 0;
         let hasNurseOnDate = false;
@@ -2363,7 +2703,6 @@ Siang : 2",,,,,,,
           return true;
         });
 
-        // Kelompokkan staff berdasarkan kategori shift pada tanggal terpilih
         const groupedByCategory = new Map();
         filteredStaff.forEach(staff => {
           const rawShiftVal = staff.rawScheduleByDate?.[selectedDate.key] || '';
@@ -2432,7 +2771,6 @@ Siang : 2",,,,,,,
 
         return `
           <article class="bg-white/95 rounded-2xl border border-blush-200/70 shadow-xs p-2.5 flex flex-col gap-2">
-            <!-- Header Cabang -->
             <div class="flex items-center justify-between gap-1">
               <div class="flex items-center gap-1 min-w-0">
                 <span class="px-1.5 py-0.5 rounded-md bg-forest-800 text-white text-[10px] font-extrabold tracking-wide ring-1 ring-blush-200/70 shrink-0">
@@ -2447,7 +2785,6 @@ Siang : 2",,,,,,,
               </span>
             </div>
 
-            <!-- Bar Pemegang Kunci & Rasio Pagi/Siang -->
             <div class="flex flex-wrap items-center justify-between gap-1">
               <div class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-blush-50 border border-blush-200/80 text-blush-900 text-[10px] font-bold">
                 <svg class="w-2.5 h-2.5 text-blush-700 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
@@ -2463,7 +2800,6 @@ Siang : 2",,,,,,,
               </div>
             </div>
 
-            <!-- Daftar Staff Terkelompok Shift -->
             <div class="space-y-2">
               ${groupsHtml || `
                 <div class="py-3 px-2 rounded-xl border border-dashed border-slate-200 text-center text-[10px] text-slate-400">
@@ -2476,9 +2812,6 @@ Siang : 2",,,,,,,
       }).join('');
     }
 
-    /**
-     * 5. Render Tabel Rekapitulasi Total Shift per Staff (Per Minggu Senin–Minggu & Weeknum)
-     */
     function renderRecapWeekDropdown() {
       const selectEl = document.getElementById('recapWeekSelect');
       if (!selectEl) return;
@@ -2825,10 +3158,6 @@ Siang : 2",,,,,,,
       modal.classList.remove('flex');
     }
 
-    /**
-     * Membentuk baris data tarikan jadwal untuk format upload Talenta.
-     * Seluruh kolom tanggal pada rentang & Join Date distandarkan menjadi YYYY-MM-DD.
-     */
     function expandIsoDateRange(startKey, endKey) {
       const startNorm = normalizeTalentaRangeInputValue(startKey);
       const endNorm = normalizeTalentaRangeInputValue(endKey);
@@ -2849,99 +3178,12 @@ Siang : 2",,,,,,,
       return result;
     }
 
-    function getDefaultTalentaTemplateDates() {
-      return expandIsoDateRange('2026-12-14', '2026-12-20');
-    }
-
-    /**
-     * Dataset jadwal referensi periode 2026-12-14 s/d 2026-12-20 untuk kebutuhan tarikan format Talenta.
-     */
     const TALENTA_DEC_14_20_RECORDS = [
       { id: '202308512', name: 'Indi Velantika', shifts: { '2026-12-14': 'WDBGR1', '2026-12-15': 'DAYOFF', '2026-12-16': 'MIDDLE', '2026-12-17': 'WDBGR1', '2026-12-18': 'WDBGR1', '2026-12-19': 'DAYOFF', '2026-12-20': 'WKBGRLS' }, branch: 'Klinik Satu Dental - Bogor', organization: 'Satu Sejahtera Bersama', position: 'Receptionist', level: 'Non staff', status: 'Contract', joinDate: '2023-08-28' },
       { id: '20237747', name: 'Tania Trisni Tias', shifts: { '2026-12-14': 'WDBGR2', '2026-12-15': 'WDBGR1', '2026-12-16': 'WDBGR1', '2026-12-17': 'WDBGR2', '2026-12-18': 'MIDDLE', '2026-12-19': 'WDBGR2', '2026-12-20': 'DAYOFF' }, branch: 'Klinik Satu Dental - Bogor', organization: 'Satu Sejahtera Bersama', position: 'Senior Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2023-09-11' },
       { id: '20237849', name: 'Silvia Agustin', shifts: { '2026-12-14': 'MIDDLE', '2026-12-15': 'WDBGR2', '2026-12-16': 'DAYOFF', '2026-12-17': 'MIDDLE', '2026-12-18': 'WDBGR1', '2026-12-19': 'WDBGR1', '2026-12-20': 'WDBGR2' }, branch: 'Klinik Satu Dental - Bogor', organization: 'Satu Sejahtera Bersama', position: 'Senior Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2023-11-06' },
       { id: '20237959', name: 'Indra Christiawan', shifts: { '2026-12-14': 'WKCBR', '2026-12-15': 'WKCBR', '2026-12-16': 'WDCBR', '2026-12-17': 'WDCBR', '2026-12-18': 'WDCBR', '2026-12-19': 'WDCBR', '2026-12-20': 'WDCBR' }, branch: 'Klinik Satu Dental - Cibubur Alternatif', organization: 'Satu Dental Indonesia', position: 'Office Boy', level: 'Non staff', status: 'Contract', joinDate: '2024-01-08' },
-      { id: '20247977', name: 'Anggita Oktaviani', shifts: { '2026-12-14': 'WKKMR', '2026-12-15': 'WKKMR', '2026-12-16': 'WDKMR1', '2026-12-17': 'WDKMR1', '2026-12-18': 'WDKMR1', '2026-12-19': 'WDKMR1', '2026-12-20': 'WDKMR1' }, branch: 'Klinik Satu Dental - Depok Kemakmuran', organization: 'Satu Dental Indonesia', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2024-01-15' },
-      { id: '20247993', name: 'Julia Zachri', shifts: { '2026-12-14': 'WDBGR', '2026-12-15': 'WDBGR', '2026-12-16': 'WDBGR', '2026-12-17': 'WDBGR', '2026-12-18': 'WDBGR', '2026-12-19': 'WKBGR', '2026-12-20': 'WKBGR' }, branch: 'Klinik Satu Dental - Bogor Yasmin', organization: 'Satu Dental Indonesia', position: 'Receptionist', level: 'Non staff', status: 'Contract', joinDate: '2024-01-22' },
-      { id: '20248033', name: 'Clarica Tara Amelia Manalu', shifts: { '2026-12-14': 'WDJTWS1', '2026-12-15': 'WDJTWS1', '2026-12-16': 'WDJTWS1', '2026-12-17': 'WDJTWS1', '2026-12-18': 'WDJTWS1', '2026-12-19': 'WKJTW', '2026-12-20': 'WKJTW' }, branch: 'Klinik Satu Dental - Cibubur Alternatif', organization: 'Satu Dental Indonesia', position: 'Senior Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2024-02-12' },
-      { id: '20248031', name: 'Puput Dewi Lestari', shifts: { '2026-12-14': 'WDADMPUR', '2026-12-15': 'WDADMPUR', '2026-12-16': 'LS', '2026-12-17': 'WDADMPUR', '2026-12-18': 'LS', '2026-12-19': 'WKGDCLS', '2026-12-20': 'DAYOFF' }, branch: 'Klinik Satu Dental - Grand Depok City', organization: 'Satu Dental Indonesia', position: 'Clinic Lead', level: 'Non staff', status: 'Contract', joinDate: '2024-02-12' },
-      { id: '20248032', name: 'Riski Endah Pratiwi', shifts: { '2026-12-14': 'DAYOFF', '2026-12-15': 'WDCBNS1', '2026-12-16': 'WDCBNS1', '2026-12-17': 'WDCBNS1', '2026-12-18': 'WDCBNS1', '2026-12-19': 'WDCBNS1', '2026-12-20': 'WDCBNS1' }, branch: 'Klinik Satu Dental - Cibinong', organization: 'Satu Dental Indonesia', position: 'Senior Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2024-03-04' },
-      { id: '20248100', name: 'Aksha Efelin Sabrina', shifts: { '2026-12-14': 'WDGDCS2', '2026-12-15': 'WDGDCS1', '2026-12-16': 'WDGDCS1', '2026-12-17': 'LS', '2026-12-18': 'DAYOFF', '2026-12-19': 'WKGDCLS', '2026-12-20': 'WDGDCS2' }, branch: 'Klinik Satu Dental - Grand Depok City', organization: 'Satu Dental Indonesia', position: 'Dental Nurse Coordinator', level: 'Non staff', status: 'Contract', joinDate: '2024-03-04' },
-      { id: '20248415', name: 'Sarmila Sahara', shifts: { '2026-12-14': 'LS', '2026-12-15': 'WDGDCS2', '2026-12-16': 'WDGDCS1', '2026-12-17': 'WDGDCS1', '2026-12-18': 'WDGDCS1', '2026-12-19': 'WKGDCLS', '2026-12-20': 'DAYOFF' }, branch: 'Klinik Satu Dental - Grand Depok City', organization: 'Satu Dental Indonesia', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2024-07-08' },
-      { id: '20248431', name: 'Tamara Ayu Anindya', shifts: { '2026-12-14': 'WDGDCS1', '2026-12-15': 'WDGDCS1', '2026-12-16': 'WDKMR1', '2026-12-17': 'WDKMR1', '2026-12-18': 'WDGDCS1', '2026-12-19': 'DAYOFF', '2026-12-20': 'WDGDCS1' }, branch: 'Klinik Satu Dental - Grand Depok City', organization: 'Satu Dental Indonesia', position: 'Receptionist', level: 'Non staff', status: 'Contract', joinDate: '2024-07-16' },
-      { id: '20248639', name: 'Muslih', shifts: { '2026-12-14': 'WDBGR', '2026-12-15': 'WDBGR', '2026-12-16': 'WDBGR', '2026-12-17': 'WDBGR', '2026-12-18': 'WDBGR', '2026-12-19': 'DAYOFF', '2026-12-20': 'WKBGR' }, branch: 'Klinik Satu Dental - Bogor', organization: 'Satu Sejahtera Bersama', position: 'Clinic Lead', level: 'Non staff', status: 'Contract', joinDate: '2024-09-09' },
-      { id: '20248802', name: 'Puspita Febriyanti', shifts: { '2026-12-14': 'DAYOFF', '2026-12-15': 'WDCBNS1', '2026-12-16': 'WDCBNS1', '2026-12-17': 'WDCBNS1', '2026-12-18': 'WDCBNS1', '2026-12-19': 'WDCBNS1', '2026-12-20': 'WDCBNS1' }, branch: 'Klinik Satu Dental - Cibinong', organization: 'Satu Dental Indonesia', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2024-11-25' },
-      { id: '20258899', name: 'Tedi', shifts: { '2026-12-14': 'WKKWC', '2026-12-15': 'DAYOFF', '2026-12-16': 'WDKWC', '2026-12-17': 'WKKWC', '2026-12-18': 'DAYOFF', '2026-12-19': 'WDKWC', '2026-12-20': 'WKKWC' }, branch: 'Klinik Satu Dental - Cibubur Alternatif', organization: 'Satu Dental Indonesia', position: 'Office Boy', level: 'Non staff', status: 'Contract', joinDate: '2025-01-13' },
-      { id: '20258990', name: 'Asti Nurnajma', shifts: { '2026-12-14': 'DAYOFF', '2026-12-15': 'WDCBNS1', '2026-12-16': 'WDCBNS1', '2026-12-17': 'WDCBNS1', '2026-12-18': 'WDCBNS1', '2026-12-19': 'WDCBNS1', '2026-12-20': 'WDCBNS1' }, branch: 'Klinik Satu Dental - Cibinong', organization: 'Satu Dental Indonesia', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2025-03-03' },
-      { id: '20259093', name: 'Andrean Ramadhan', shifts: { '2026-12-14': 'WDBGR1', '2026-12-15': 'WDBGR1', '2026-12-16': 'WDBGR1', '2026-12-17': 'WDBGR1', '2026-12-18': 'DAYOFF', '2026-12-19': 'WDBGR2', '2026-12-20': 'WKBGR' }, branch: 'Klinik Satu Dental - Bogor', organization: 'Satu Sejahtera Bersama', position: 'Dental Nurse Coordinator', level: 'Non staff', status: 'Contract', joinDate: '2025-04-28' },
-      { id: '20259111', name: 'Andika Bahari', shifts: { '2026-12-14': 'WDGDCS1', '2026-12-15': 'WDGDCS1', '2026-12-16': 'WDGDCS1', '2026-12-17': 'WDGDCS1', '2026-12-18': 'DAYOFF', '2026-12-19': 'WDGDCS1', '2026-12-20': 'WDGDCS1' }, branch: 'Klinik Satu Dental - Grand Depok City', organization: 'Satu Dental Indonesia', position: 'Office Boy', level: 'Non staff', status: 'Contract', joinDate: '2025-04-21' },
-      { id: '20259149', name: 'Cemih', shifts: { '2026-12-14': 'WDTBT', '2026-12-15': 'WDTBT', '2026-12-16': 'WDTBT', '2026-12-17': 'WDTBT', '2026-12-18': 'WDTBT', '2026-12-19': 'WKTBT', '2026-12-20': 'WKTBT' }, branch: 'Klinik Satu Dental - Kota Wisata Boulevard', organization: 'Satu Sejahtera Bersama', position: 'Receptionist', level: 'Non staff', status: 'Contract', joinDate: '2025-05-19' },
-      { id: '20259162', name: 'Nur Sriwijaya', shifts: { '2026-12-14': 'WDGDCS1', '2026-12-15': 'WDGDCS1', '2026-12-16': 'LS', '2026-12-17': 'WDGDCS1', '2026-12-18': 'LS', '2026-12-19': 'DAYOFF', '2026-12-20': 'WDGDCS1' }, branch: 'Klinik Satu Dental - Grand Depok City', organization: 'Satu Dental Indonesia', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2025-06-02' },
-      { id: '20259187', name: 'Sintia Harum Sari', shifts: { '2026-12-14': 'WDMKRS1.', '2026-12-15': 'WDMKRS1.', '2026-12-16': 'WDMKRS1.', '2026-12-17': 'WDMKRS1.', '2026-12-18': 'WDMKRS1.', '2026-12-19': 'WKMKR', '2026-12-20': 'WKMKR' }, branch: 'Klinik Satu Dental - Cibubur Alternatif', organization: 'Satu Dental Indonesia', position: 'Receptionist', level: 'Non staff', status: 'Contract', joinDate: '2025-05-19' },
-      { id: '20259226', name: 'Nurul Fauko Nuri Sutisna', shifts: { '2026-12-14': 'WDBGR1', '2026-12-15': 'WDBGR2', '2026-12-16': 'WDBGR1', '2026-12-17': 'WDBGR2', '2026-12-18': 'WDBGR1', '2026-12-19': 'WDBGR1', '2026-12-20': 'DAYOFF' }, branch: 'Klinik Satu Dental - Bogor', organization: 'Satu Sejahtera Bersama', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2025-05-26' },
-      { id: '20259232', name: 'Ayurahmawati', shifts: { '2026-12-14': 'DAYOFF', '2026-12-15': 'WDCBNS1', '2026-12-16': 'WDCBNS1', '2026-12-17': 'WDCBNS1', '2026-12-18': 'WDCBNS1', '2026-12-19': 'WDCBNS1', '2026-12-20': 'WDCBNS1' }, branch: 'Klinik Satu Dental - Cibinong', organization: 'Satu Dental Indonesia', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2025-06-16' },
-      { id: '20259240', name: 'Endi Ricardo Pugu', shifts: { '2026-12-14': 'WDMTR1', '2026-12-15': 'WDMTR2', '2026-12-16': 'WDMTR', '2026-12-17': 'WKMTR', '2026-12-18': 'WDMTR1', '2026-12-19': 'WDMTR2', '2026-12-20': 'WDMTR' }, branch: 'Klinik Satu Dental - Depok Kemakmuran', organization: 'Satu Dental Indonesia', position: 'Office Boy', level: 'Non staff', status: 'Contract', joinDate: '2025-06-02' },
-      { id: '20259249', name: "Siti Inayatus Sa'Diah", shifts: { '2026-12-14': 'WDBGR2', '2026-12-15': 'WDBGR1', '2026-12-16': 'WDBGR2', '2026-12-17': 'WDBGR2', '2026-12-18': 'LS', '2026-12-19': 'DAYOFF', '2026-12-20': 'WKBGR' }, branch: 'Klinik Satu Dental - Bogor', organization: 'Satu Sejahtera Bersama', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2025-06-16' },
-      { id: '20259259', name: 'Emil Styana', shifts: { '2026-12-14': 'WDYSMS1', '2026-12-15': 'WDYSMS1', '2026-12-16': 'WDYSMS1', '2026-12-17': 'WDYSMS1', '2026-12-18': 'WDYSMS1', '2026-12-19': 'WKYSM', '2026-12-20': 'DAYOFF' }, branch: 'Klinik Satu Dental - Bogor Yasmin', organization: 'Satu Dental Indonesia', position: 'Receptionist', level: 'Non staff', status: 'Contract', joinDate: '2025-07-21' },
-      { id: '20259306', name: 'Hananditya Hakim Aprianto', shifts: { '2026-12-14': 'MIDDLE', '2026-12-15': 'MIDDLE', '2026-12-16': 'WDGDCS2', '2026-12-17': 'DAYOFF', '2026-12-18': 'WDGDCS1', '2026-12-19': 'MIDDLE', '2026-12-20': 'MIDDLE' }, branch: 'Klinik Satu Dental - Grand Depok City', organization: 'Satu Dental Indonesia', position: 'Office Boy', level: 'Non staff', status: 'Contract', joinDate: '2025-06-30' },
-      { id: '20259326', name: 'Erdina Prima Putri', shifts: { '2026-12-14': 'LS', '2026-12-15': 'DAYOFF', '2026-12-16': 'WDGDCS2', '2026-12-17': 'WDGDCS1', '2026-12-18': 'LS', '2026-12-19': 'WDGDCS1', '2026-12-20': 'WKGDCLS' }, branch: 'Klinik Satu Dental - Grand Depok City', organization: 'Satu Dental Indonesia', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2025-07-28' },
-      { id: '20259362', name: 'Ahmad Ghathfan Amir', shifts: { '2026-12-14': 'WDSTC', '2026-12-15': 'WDSTC', '2026-12-16': 'WDSTC', '2026-12-17': 'WDSTC', '2026-12-18': 'WDSTC', '2026-12-19': 'WDSTC', '2026-12-20': 'WDSTC' }, branch: 'Klinik Satu Dental - Depok Kemakmuran', organization: 'Satu Dental Indonesia', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2025-07-14' },
-      { id: '20259365', name: 'Lidia Holidah', shifts: { '2026-12-14': 'WDSTC', '2026-12-15': 'WDSTC', '2026-12-16': 'WDSTC', '2026-12-17': 'WDSTC', '2026-12-18': 'WDSTC', '2026-12-19': 'WDSTC', '2026-12-20': 'WDSTC' }, branch: 'Klinik Satu Dental - Bogor Yasmin', organization: 'Satu Dental Indonesia', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2025-07-14' },
-      { id: '20259388', name: 'Puteri Fedria', shifts: { '2026-12-14': 'WDKWB1', '2026-12-15': 'WDKWB2', '2026-12-16': 'WDKWB', '2026-12-17': 'WDKWB1', '2026-12-18': 'WDKWB2', '2026-12-19': 'WDKWB', '2026-12-20': 'WKKWB' }, branch: 'Klinik Satu Dental - Kota Wisata Boulevard', organization: 'Satu Sejahtera Bersama', position: 'Receptionist', level: 'Non staff', status: 'Contract', joinDate: '2025-07-21' },
-      { id: '20259390', name: 'Dinda Arneta Agustin', shifts: { '2026-12-14': 'WDKWB1', '2026-12-15': 'WDKWB2', '2026-12-16': 'WDKWB', '2026-12-17': 'WDKWB1', '2026-12-18': 'WDKWB2', '2026-12-19': 'WDKWB', '2026-12-20': 'WKKWB' }, branch: 'Klinik Satu Dental - Kota Wisata Boulevard', organization: 'Satu Sejahtera Bersama', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2025-08-04' },
-      { id: '20259415', name: 'Tika Arianti', shifts: { '2026-12-14': 'WDBGR1', '2026-12-15': 'WDBGR2', '2026-12-16': 'WDBGR2', '2026-12-17': 'WDBGR1', '2026-12-18': 'DAYOFF', '2026-12-19': 'DAYOFF', '2026-12-20': 'DAYOFF' }, branch: 'Klinik Satu Dental - Bogor', organization: 'Satu Sejahtera Bersama', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2025-08-04' },
-      { id: '20259410', name: 'Muij', shifts: { '2026-12-14': 'WDBGR2', '2026-12-15': 'WDBGR2', '2026-12-16': 'WDBGR2', '2026-12-17': 'WDBGR2', '2026-12-18': 'WDBGR2', '2026-12-19': 'WKBGRLS', '2026-12-20': 'DAYOFF' }, branch: 'Klinik Satu Dental - Bogor', organization: 'Satu Sejahtera Bersama', position: 'Office Boy', level: 'Non staff', status: 'Contract', joinDate: '2025-08-04' },
-      { id: '20259414', name: 'Muhammad Fajar Subki Firdaus', shifts: { '2026-12-14': 'DAYOFF', '2026-12-15': 'WDCBNS1', '2026-12-16': 'WDCBNS1', '2026-12-17': 'WDCBNS1', '2026-12-18': 'WDCBNS1', '2026-12-19': 'WDCBNS1', '2026-12-20': 'WDCBNS1' }, branch: 'Klinik Satu Dental - Cibinong', organization: 'Satu Dental Indonesia', position: 'Office Boy', level: 'Non staff', status: 'Contract', joinDate: '2025-08-04' },
-      { id: '20259441', name: 'Adinda Nuraini', shifts: { '2026-12-14': 'WDSTC', '2026-12-15': 'WDSTC', '2026-12-16': 'WDSTC', '2026-12-17': 'WDSTC', '2026-12-18': 'WDSTC', '2026-12-19': 'WDSTC', '2026-12-20': 'WDSTC' }, branch: 'Klinik Satu Dental - Cibinong', organization: 'Satu Dental Indonesia', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2025-08-19' },
-      { id: '20259442', name: 'Keisha Alika Prayoga', shifts: { '2026-12-14': 'WDSTC', '2026-12-15': 'WDSTC', '2026-12-16': 'WDSTC', '2026-12-17': 'WDSTC', '2026-12-18': 'WDSTC', '2026-12-19': 'WDSTC', '2026-12-20': 'WDSTC' }, branch: 'Klinik Satu Dental - Bogor Yasmin', organization: 'Satu Dental Indonesia', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2025-08-19' },
-      { id: '20259443', name: 'Afra Syaudiah', shifts: { '2026-12-14': 'LS', '2026-12-15': 'WDGDCS2', '2026-12-16': 'DAYOFF', '2026-12-17': 'WDGDCS2', '2026-12-18': 'LS', '2026-12-19': 'WDGDCS2', '2026-12-20': 'WDGDCS2' }, branch: 'Klinik Satu Dental - Grand Depok City', organization: 'Satu Dental Indonesia', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2025-08-19' },
-      { id: '20259507', name: 'Salsabilla Nurartika', shifts: { '2026-12-14': 'WDKWB1', '2026-12-15': 'WDKWB2', '2026-12-16': 'WDKWB', '2026-12-17': 'WDKWB1', '2026-12-18': 'WDKWB2', '2026-12-19': 'WDKWB', '2026-12-20': 'WKKWB' }, branch: 'Klinik Satu Dental - Kota Wisata Boulevard', organization: 'Satu Sejahtera Bersama', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2025-09-29' },
-      { id: '20259634', name: 'Nur Habibah', shifts: { '2026-12-14': 'WDGDCS2', '2026-12-15': 'WDGDCS2', '2026-12-16': 'WDGDCS2', '2026-12-17': 'DAYOFF', '2026-12-18': 'WDGDCS2', '2026-12-19': 'WKGDCLS', '2026-12-20': 'WDGDCS2' }, branch: 'Klinik Satu Dental - Grand Depok City', organization: 'Satu Dental Indonesia', position: 'Receptionist', level: 'Non staff', status: 'Contract', joinDate: '2025-10-20' },
-      { id: '20259642', name: 'Ardania Beauty', shifts: { '2026-12-14': 'WDGDCS1', '2026-12-15': 'LS', '2026-12-16': 'WDGDCS2', '2026-12-17': 'DAYOFF', '2026-12-18': 'WDGDCS2', '2026-12-19': 'WKGDCLS', '2026-12-20': 'WDGDCS1' }, branch: 'Klinik Satu Dental - Grand Depok City', organization: 'Satu Dental Indonesia', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2025-10-20' },
-      { id: '20259653', name: 'Muhamad Ikna', shifts: { '2026-12-14': 'WDBGR1', '2026-12-15': 'WDBGR1', '2026-12-16': 'WDBGR1', '2026-12-17': 'WDBGR1', '2026-12-18': 'WDBGR1', '2026-12-19': 'DAYOFF', '2026-12-20': 'WKBGRLS' }, branch: 'Klinik Satu Dental - Bogor', organization: 'Satu Sejahtera Bersama', position: 'Office Boy', level: 'Non staff', status: 'Contract', joinDate: '2025-10-27' },
-      { id: '20259661', name: 'Hermawan Setiawan', shifts: { '2026-12-14': 'WDYSMS1', '2026-12-15': 'WDYSMS1', '2026-12-16': 'WDYSMS1', '2026-12-17': 'WDYSMS1', '2026-12-18': 'WDYSMS1', '2026-12-19': 'WKYSM', '2026-12-20': 'DAYOFF' }, branch: 'Klinik Satu Dental - Bogor Yasmin', organization: 'Satu Dental Indonesia', position: 'Office Boy', level: 'Non staff', status: 'Contract', joinDate: '2025-10-27' },
-      { id: '20259815', name: 'Cindy Cherinda Alika', shifts: { '2026-12-14': 'WDGDCS2', '2026-12-15': 'WDGDCS2', '2026-12-16': 'LS', '2026-12-17': 'WDGDCS2', '2026-12-18': 'LS', '2026-12-19': 'DAYOFF', '2026-12-20': 'WDGDCS1' }, branch: 'Klinik Satu Dental - Grand Depok City', organization: 'Satu Dental Indonesia', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2026-01-19' },
-      { id: '20269854', name: 'Gina Iswara', shifts: { '2026-12-14': 'WDYSMS1', '2026-12-15': 'WDYSMS1', '2026-12-16': 'WDYSMS1', '2026-12-17': 'WDYSMS1', '2026-12-18': 'WDYSMS1', '2026-12-19': 'WKYSM', '2026-12-20': 'DAYOFF' }, branch: 'Klinik Satu Dental - Bogor Yasmin', organization: 'Satu Dental Indonesia', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2026-02-18' },
-      { id: '20269875', name: 'Nailah Salwa Ufairah', shifts: { '2026-12-14': 'WDGDCS1', '2026-12-15': 'WDGDCS1', '2026-12-16': 'LS', '2026-12-17': 'WDGDCS2', '2026-12-18': 'WDGDCS2', '2026-12-19': 'WKGDCLS', '2026-12-20': 'DAYOFF' }, branch: 'Klinik Satu Dental - Grand Depok City', organization: 'Satu Dental Indonesia', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2026-02-18' },
-      { id: '20269893', name: 'Fellia Fachroni', shifts: { '2026-12-14': 'WDBGR2', '2026-12-15': 'WDBGR2', '2026-12-16': 'WDBGR1', '2026-12-17': 'WDBGR1', '2026-12-18': 'DAYOFF', '2026-12-19': 'WDBGR2', '2026-12-20': 'DAYOFF' }, branch: 'Klinik Satu Dental - Bogor', organization: 'Satu Sejahtera Bersama', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2026-03-02' },
-      { id: '20269896', name: 'Erika Nur Sapitri', shifts: { '2026-12-14': 'WDKWB1', '2026-12-15': 'WDKWB2', '2026-12-16': 'WDKWB', '2026-12-17': 'WDKWB1', '2026-12-18': 'WDKWB2', '2026-12-19': 'WDKWB', '2026-12-20': 'WKKWB' }, branch: 'Klinik Satu Dental - Kota Wisata Boulevard', organization: 'Satu Sejahtera Bersama', position: 'Receptionist', level: 'Non staff', status: 'Contract', joinDate: '2026-03-09' },
-      { id: '20269897', name: 'Muhammad Agus Ilham', shifts: { '2026-12-14': 'WDYSMS1', '2026-12-15': 'WDYSMS1', '2026-12-16': 'WDYSMS1', '2026-12-17': 'WDYSMS1', '2026-12-18': 'WDYSMS1', '2026-12-19': 'WKYSM', '2026-12-20': 'DAYOFF' }, branch: 'Klinik Satu Dental - Bogor Yasmin', organization: 'Satu Dental Indonesia', position: 'Office Boy', level: 'Non staff', status: 'Contract', joinDate: '2026-03-02' },
-      { id: '20269898', name: 'Rohmad Ardian', shifts: { '2026-12-14': 'WKGDC', '2026-12-15': 'WDGDC', '2026-12-16': 'WDGDC', '2026-12-17': 'WDGDC', '2026-12-18': 'WDGDC', '2026-12-19': 'WDGDC', '2026-12-20': 'WKGDC' }, branch: 'Klinik Satu Dental - Cibubur Alternatif', organization: 'Satu Dental Indonesia', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2026-05-04' },
-      { id: '202610036', name: 'Alya Syafira S', shifts: { '2026-12-14': 'WKKWC', '2026-12-15': 'DAYOFF', '2026-12-16': 'WDKWC', '2026-12-17': 'WKKWC', '2026-12-18': 'DAYOFF', '2026-12-19': 'WDKWC', '2026-12-20': 'WKKWC' }, branch: 'Klinik Satu Dental - Depok Kemakmuran', organization: 'Satu Dental Indonesia', position: 'Receptionist', level: 'Non staff', status: 'Contract', joinDate: '2026-05-11' },
-      { id: '202610045', name: 'Ayu Pridiya Ningsih', shifts: { '2026-12-14': 'WKKWC', '2026-12-15': 'DAYOFF', '2026-12-16': 'WDKWC', '2026-12-17': 'WKKWC', '2026-12-18': 'DAYOFF', '2026-12-19': 'WDKWC', '2026-12-20': 'WKKWC' }, branch: 'Klinik Satu Dental - Cibubur Alternatif', organization: 'Satu Dental Indonesia', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2026-05-18' },
-      { id: '202610063', name: 'Afifatul Urfiyah', shifts: { '2026-12-14': 'WDYSMS1', '2026-12-15': 'WDYSMS1', '2026-12-16': 'WDYSMS1', '2026-12-17': 'WDYSMS1', '2026-12-18': 'WDYSMS1', '2026-12-19': 'WKYSM', '2026-12-20': 'DAYOFF' }, branch: 'Klinik Satu Dental - Bogor Yasmin', organization: 'Satu Dental Indonesia', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2026-06-08' },
-      { id: '202610064', name: 'Putri Aurellia', shifts: { '2026-12-14': 'WDYSMS1', '2026-12-15': 'WDYSMS1', '2026-12-16': 'WDYSMS1', '2026-12-17': 'WDYSMS1', '2026-12-18': 'WDYSMS1', '2026-12-19': 'WKYSM', '2026-12-20': 'DAYOFF' }, branch: 'Klinik Satu Dental - Bogor Yasmin', organization: 'Satu Dental Indonesia', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2026-06-08' },
-      { id: '202610090', name: 'Alya Fitriani', shifts: { '2026-12-14': 'WDBGR1', '2026-12-15': 'WDBGR1', '2026-12-16': 'WDBGR1', '2026-12-17': 'DAYOFF', '2026-12-18': 'WDBGR2', '2026-12-19': 'WDBGR1', '2026-12-20': 'WDBGR2' }, branch: 'Klinik Satu Dental - Bogor', organization: 'Satu Sejahtera Bersama', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2026-06-22' },
-      { id: '202610106', name: 'Muhammad Yusuf Rahman', shifts: { '2026-12-14': 'WDKWB1', '2026-12-15': 'WDKWB2', '2026-12-16': 'WDKWB', '2026-12-17': 'WDKWB1', '2026-12-18': 'WDKWB2', '2026-12-19': 'WDKWB', '2026-12-20': 'WKKWB' }, branch: 'Klinik Satu Dental - Kota Wisata Boulevard', organization: 'Satu Sejahtera Bersama', position: 'Office Boy', level: 'Non staff', status: 'Contract', joinDate: '2026-06-08' },
-      { id: '202610169', name: 'Fadhilah Maulid Diyani', shifts: { '2026-12-14': 'WDDPK', '2026-12-15': 'WDDPK', '2026-12-16': 'WDDPK', '2026-12-17': 'WDDPK', '2026-12-18': 'WDDPK', '2026-12-19': 'WKDPK', '2026-12-20': 'WKDPK' }, branch: 'Klinik Satu Dental - Depok Kemakmuran', organization: 'Satu Dental Indonesia', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2026-07-06' },
-      { id: '202610208', name: 'Nadia Fajar Fitriyanti', shifts: { '2026-12-14': 'WDKWB1', '2026-12-15': 'WDKWB2', '2026-12-16': 'WDKWB', '2026-12-17': 'WDKWB1', '2026-12-18': 'WDKWB2', '2026-12-19': 'WDKWB', '2026-12-20': 'WKKWB' }, branch: 'Klinik Satu Dental - Kota Wisata Boulevard', organization: 'Satu Sejahtera Bersama', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2026-09-14' },
-      { id: '202610265', name: 'Hana Valentina Nababan', shifts: { '2026-12-14': 'WDSTC', '2026-12-15': 'WDSTC', '2026-12-16': 'WDSTC', '2026-12-17': 'WDSTC', '2026-12-18': 'WDSTC', '2026-12-19': 'WDSTC', '2026-12-20': 'DAYOFF' }, branch: 'Klinik Satu Dental - Depok Kemakmuran', organization: 'Satu Dental Indonesia', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2026-07-27' },
-      { id: '202610270', name: 'Klaudia Novertikasari', shifts: { '2026-12-14': 'WDSTC', '2026-12-15': 'WDSTC', '2026-12-16': 'WDSTC', '2026-12-17': 'WDSTC', '2026-12-18': 'WDSTC', '2026-12-19': 'WDSTC', '2026-12-20': 'DAYOFF' }, branch: 'Klinik Satu Dental - Cibubur Alternatif', organization: 'Satu Dental Indonesia', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2026-07-27' },
-      { id: '202610289', name: 'Triani Kusuma Dewi', shifts: { '2026-12-14': 'WKKWC', '2026-12-15': 'DAYOFF', '2026-12-16': 'WDKWC', '2026-12-17': 'WKKWC', '2026-12-18': 'DAYOFF', '2026-12-19': 'WDKWC', '2026-12-20': 'WKKWC' }, branch: 'Klinik Satu Dental - Cibubur Alternatif', organization: 'Satu Dental Indonesia', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2026-09-28' },
-      { id: '202610299', name: 'Muhammad Andika', shifts: { '2026-12-14': 'DAYOFF', '2026-12-15': 'WDCBNS1', '2026-12-16': 'WDCBNS1', '2026-12-17': 'WDCBNS1', '2026-12-18': 'WDCBNS1', '2026-12-19': 'WDCBNS1', '2026-12-20': 'WDCBNS1' }, branch: 'Klinik Satu Dental - Cibinong', organization: 'Satu Dental Indonesia', position: 'Office Boy', level: 'Non staff', status: 'Contract', joinDate: '2026-08-03' },
-      { id: '202610385', name: 'M. Abrar Wildanal Asri', shifts: { '2026-12-14': 'WDBGR2', '2026-12-15': 'LS', '2026-12-16': 'WDBGR2', '2026-12-17': 'WDBGR2', '2026-12-18': 'MIDDLE', '2026-12-19': 'WDBGR2', '2026-12-20': 'DAYOFF' }, branch: 'Klinik Satu Dental - Bogor', organization: 'Satu Sejahtera Bersama', position: 'Receptionist', level: 'Non staff', status: 'Contract', joinDate: '2026-09-21' },
-      { id: '202610419', name: 'Adinda Cahyaning Tyas', shifts: { '2026-12-14': 'WDSTC', '2026-12-15': 'WDSTC', '2026-12-16': 'WDSTC', '2026-12-17': 'WDSTC', '2026-12-18': 'WDSTC', '2026-12-19': 'WDSTC', '2026-12-20': 'WDSTC' }, branch: 'Klinik Satu Dental - Depok Kemakmuran', organization: 'Satu Dental Indonesia', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2026-09-28' },
-      { id: '202610446', name: 'Khilmi Zahliqo', shifts: { '2026-12-14': 'WDKWB1', '2026-12-15': 'WDKWB2', '2026-12-16': 'WDKWB', '2026-12-17': 'WDKWB1', '2026-12-18': 'WDKWB2', '2026-12-19': 'WDKWB', '2026-12-20': 'WKKWB' }, branch: 'Klinik Satu Dental - Kota Wisata Boulevard', organization: 'Satu Sejahtera Bersama', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2026-09-28' },
-      { id: '202610396', name: 'Margareta Sekar Cendana', shifts: { '2026-12-14': 'WDYSMS1', '2026-12-15': 'WDYSMS1', '2026-12-16': 'WDYSMS1', '2026-12-17': 'WDYSMS1', '2026-12-18': 'WDYSMS1', '2026-12-19': 'WKYSM', '2026-12-20': 'DAYOFF' }, branch: 'Klinik Satu Dental - Bogor Yasmin', organization: 'Satu Dental Indonesia', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2026-10-26' },
-      { id: '202610464', name: 'Mutmainah', shifts: { '2026-12-14': 'DAYOFF', '2026-12-15': 'WDCBNS1', '2026-12-16': 'WDCBNS1', '2026-12-17': 'WDCBNS1', '2026-12-18': 'WDCBNS1', '2026-12-19': 'WDCBNS1', '2026-12-20': 'WDCBNS1' }, branch: 'Klinik Satu Dental - Cibinong', organization: 'Satu Dental Indonesia', position: 'Receptionist', level: 'Non staff', status: 'Contract', joinDate: '2026-09-28' },
-      { id: '202610466', name: 'Jenita Devi Susanto', shifts: { '2026-12-14': 'MIDDLE', '2026-12-15': 'MIDDLE', '2026-12-16': 'WDBGR1', '2026-12-17': 'MIDDLE', '2026-12-18': 'WDBGR2', '2026-12-19': 'WDBGR1', '2026-12-20': 'DAYOFF' }, branch: 'Klinik Satu Dental - Bogor', organization: 'Satu Sejahtera Bersama', position: 'Receptionist', level: 'Non staff', status: 'Contract', joinDate: '2026-09-28' },
-      { id: '202610484', name: 'Siti Patimah Paujiah', shifts: { '2026-12-14': 'WDDPK', '2026-12-15': 'WDDPK', '2026-12-16': 'WDDPK', '2026-12-17': 'WDDPK', '2026-12-18': 'WDDPK', '2026-12-19': 'WKDPK', '2026-12-20': 'WKDPK' }, branch: 'Klinik Satu Dental - Depok Kemakmuran', organization: 'Satu Dental Indonesia', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2026-10-12' },
-      { id: '202610490', name: 'Muhammad Farhan Andrian', shifts: { '2026-12-14': 'WDKWB1', '2026-12-15': 'WDKWB2', '2026-12-16': 'WDKWB', '2026-12-17': 'WDKWB1', '2026-12-18': 'WDKWB2', '2026-12-19': 'WDKWB', '2026-12-20': 'WKKWB' }, branch: 'Klinik Satu Dental - Kota Wisata Boulevard', organization: 'Satu Sejahtera Bersama', position: 'Office Boy', level: 'Non staff', status: 'Contract', joinDate: '2026-10-05' },
-      { id: '202610513', name: 'Ardiansyah', shifts: { '2026-12-14': 'WDDPK', '2026-12-15': 'WDDPK', '2026-12-16': 'WDDPK', '2026-12-17': 'WDDPK', '2026-12-18': 'WDDPK', '2026-12-19': 'WKDPK', '2026-12-20': 'WKDPK' }, branch: 'Klinik Satu Dental - Depok Kemakmuran', organization: 'Satu Dental Indonesia', position: 'Office Boy', level: 'Non staff', status: 'Contract', joinDate: '2026-10-12' },
-      { id: '202610514', name: 'Sirly Fathul Qori', shifts: { '2026-12-14': 'WDGDCS2', '2026-12-15': 'DAYOFF', '2026-12-16': 'LS', '2026-12-17': 'WDGDCS1', '2026-12-18': 'WDGDCS2', '2026-12-19': 'WKGDCLS', '2026-12-20': 'WDGDCS2' }, branch: 'Klinik Satu Dental - Grand Depok City', organization: 'Satu Dental Indonesia', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2026-10-12' },
-      { id: '202610512', name: 'Salmaa Fatimah Azzahra', shifts: { '2026-12-14': 'DAYOFF', '2026-12-15': 'WDBGR2', '2026-12-16': 'WDBGR2', '2026-12-17': 'LS', '2026-12-18': 'WDBGR2', '2026-12-19': 'WDBGR1', '2026-12-20': 'WKBGR' }, branch: 'Klinik Satu Dental - Bogor', organization: 'Satu Sejahtera Bersama', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2026-10-26' },
-      { id: '202610511', name: 'Alifah Laraswati', shifts: { '2026-12-14': 'DAYOFF', '2026-12-15': 'WDGDCS2', '2026-12-16': 'WDGDCS1', '2026-12-17': 'LS', '2026-12-18': 'WDGDCS1', '2026-12-19': 'WDGDCS1', '2026-12-20': 'MIDDLE' }, branch: 'Klinik Satu Dental - Grand Depok City', organization: 'Satu Dental Indonesia', position: 'Receptionist', level: 'Non staff', status: 'Contract', joinDate: '2026-10-19' },
-      { id: '202610532', name: 'Jihad Alhamdi Nur Za', shifts: { '2026-12-14': 'WDBGR2', '2026-12-15': 'WDBGR1', '2026-12-16': 'MIDDLE', '2026-12-17': 'WDBGR1', '2026-12-18': 'LS', '2026-12-19': 'WDBGR2', '2026-12-20': 'DAYOFF' }, branch: 'Klinik Satu Dental - Bogor', organization: 'Satu Sejahtera Bersama', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2026-10-26' },
-      { id: '202610537', name: 'Lediana Lestari', shifts: { '2026-12-14': 'WKKWC', '2026-12-15': 'DAYOFF', '2026-12-16': 'WDKWC', '2026-12-17': 'WKKWC', '2026-12-18': 'DAYOFF', '2026-12-19': 'WDKWC', '2026-12-20': 'WKKWC' }, branch: 'Klinik Satu Dental - Cibubur Alternatif', organization: 'Satu Dental Indonesia', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2026-11-09' },
-      { id: '202610575', name: 'Shabrina Dewi Kaylasari', shifts: { '2026-12-14': 'WKKWC', '2026-12-15': 'DAYOFF', '2026-12-16': 'WDKWC', '2026-12-17': 'WKKWC', '2026-12-18': 'DAYOFF', '2026-12-19': 'WDKWC', '2026-12-20': 'WKKWC' }, branch: 'Klinik Satu Dental - Cibubur Alternatif', organization: 'Satu Dental Indonesia', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2026-11-09' },
-      { id: '202610589', name: 'Ersha Novridma', shifts: { '2026-12-14': 'DAYOFF', '2026-12-15': 'WDCBNS1', '2026-12-16': 'WDCBNS1', '2026-12-17': 'WDCBNS1', '2026-12-18': 'WDCBNS1', '2026-12-19': 'WDCBNS1', '2026-12-20': 'WDCBNS1' }, branch: 'Klinik Satu Dental - Cibinong', organization: 'Satu Dental Indonesia', position: 'Receptionist', level: 'Non staff', status: 'Contract', joinDate: '2026-11-09' },
-      { id: '202610593', name: 'M. Mufti Arkan', shifts: { '2026-12-14': 'WDGDCS2', '2026-12-15': 'WDGDCS2', '2026-12-16': 'DAYOFF', '2026-12-17': 'WDGDCS2', '2026-12-18': 'WDGDCS2', '2026-12-19': 'WDGDCS2', '2026-12-20': 'WDGDCS2' }, branch: 'Klinik Satu Dental - Grand Depok City', organization: 'Satu Dental Indonesia', position: 'Office Boy', level: 'Non staff', status: 'Contract', joinDate: '2026-11-09' },
-      { id: '202610638', name: 'Muhamad Alfrizi Saputra', shifts: { '2026-12-14': 'DAYOFF', '2026-12-15': 'WDCBNS1', '2026-12-16': 'WDCBNS1', '2026-12-17': 'WDCBNS1', '2026-12-18': 'WDCBNS1', '2026-12-19': 'WDCBNS1', '2026-12-20': 'WDCBNS1' }, branch: 'Klinik Satu Dental - Cibinong', organization: 'Satu Dental Indonesia', position: 'Receptionist', level: 'Non staff', status: 'Contract', joinDate: '2026-11-23' },
-      { id: '202610639', name: 'Anisa Noviandini', shifts: { '2026-12-14': 'WDBGR', '2026-12-15': 'WDBGR', '2026-12-16': 'WDBGR', '2026-12-17': 'WDBGR', '2026-12-18': 'WDBGR', '2026-12-19': 'WKBGR', '2026-12-20': 'WKBGR' }, branch: 'Klinik Satu Dental - Bogor', organization: 'Satu Sejahtera Bersama', position: 'Receptionist', level: 'Non staff', status: 'Contract', joinDate: '2026-11-23' },
-      { id: '202610644', name: 'Muhammad Lutfi', shifts: { '2026-12-14': 'WDGDCS2', '2026-12-15': 'DAYOFF', '2026-12-16': 'WDGDCS2', '2026-12-17': 'WDGDCS1', '2026-12-18': 'WDGDCS2', '2026-12-19': 'WDGDCS2', '2026-12-20': 'WDGDCS2' }, branch: 'Klinik Satu Dental - Grand Depok City', organization: 'Satu Dental Indonesia', position: 'Receptionist', level: 'Non staff', status: 'Contract', joinDate: '2026-11-23' },
-      { id: '202610651', name: 'Calya Moura Alexander', shifts: { '2026-12-14': 'WDDPK', '2026-12-15': 'WDDPK', '2026-12-16': 'WDDPK', '2026-12-17': 'WDDPK', '2026-12-18': 'WDDPK', '2026-12-19': 'WKDPK', '2026-12-20': 'WKDPK' }, branch: 'Klinik Satu Dental - Depok Kemakmuran', organization: 'Satu Dental Indonesia', position: 'Receptionist', level: 'Non staff', status: 'Contract', joinDate: '2026-12-07' },
-      { id: '202610671', name: 'Defvalani Norafianti Putri', shifts: { '2026-12-14': 'WKKWC', '2026-12-15': 'DAYOFF', '2026-12-16': 'WDKWC', '2026-12-17': 'WKKWC', '2026-12-18': 'DAYOFF', '2026-12-19': 'WDKWC', '2026-12-20': 'WKKWC' }, branch: 'Klinik Satu Dental - Cibubur Alternatif', organization: 'Satu Dental Indonesia', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2026-11-30' },
-      { id: '202610711', name: 'Siti Sartika', shifts: { '2026-12-14': 'WDBGR', '2026-12-15': 'WDBGR', '2026-12-16': 'WDBGR', '2026-12-17': 'WDBGR', '2026-12-18': 'WDBGR', '2026-12-19': 'WKBGR', '2026-12-20': 'WKBGR' }, branch: 'Klinik Satu Dental - Bogor', organization: 'Satu Sejahtera Bersama', position: 'Receptionist', level: 'Non staff', status: 'Contract', joinDate: '2027-01-18' }
+      { id: '20247977', name: 'Anggita Oktaviani', shifts: { '2026-12-14': 'WKKMR', '2026-12-15': 'WKKMR', '2026-12-16': 'WDKMR1', '2026-12-17': 'WDKMR1', '2026-12-18': 'WDKMR1', '2026-12-19': 'WDKMR1', '2026-12-20': 'WDKMR1' }, branch: 'Klinik Satu Dental - Depok Kemakmuran', organization: 'Satu Dental Indonesia', position: 'Perawat Gigi', level: 'Non staff', status: 'Contract', joinDate: '2024-01-15' }
     ];
 
     function buildTalentaExportDataset(branchCode, startKey, endKey) {
@@ -3014,31 +3256,20 @@ Siang : 2",,,,,,,
             (branchCode === 'KMR' && branchUpper.includes('DEPOK KEMAKMURAN')) ||
             (branchCode === 'CBR' && branchUpper.includes('CIBUBUR')) ||
             (branchCode === 'BGR' && branchUpper.includes('BOGOR')) ||
-            (branchCode === 'KWB' && branchUpper.includes('KOTA WISATA')) ||
             branchUpper.includes(String(branchCode || '').toUpperCase());
 
           if (!matchesBranchCode) return;
-
-          if (appState.searchQuery) {
-            const hay = `${rec.name} ${rec.position} ${rec.status} ${rec.branch} ${rec.organization}`.toLowerCase();
-            if (!hay.includes(appState.searchQuery)) return;
-          }
-
-          // Susun array nilai H, I, J (Branch, Organization, Employment Status) bila diperlukan
-          const colH = rec.branch || '';
-          const colI = rec.organization || '';
-          const colJ = rec.status || 'Contract';
 
           const dayCells = dateHeaders.map(dateStr => rec.shifts?.[formatToIsoDateString(dateStr)] || '');
           rows.push([
             rec.id,
             rec.name,
             ...dayCells,
-            colH,
-            colI,
+            rec.branch || '',
+            rec.organization || '',
             rec.position,
             rec.level,
-            colJ,
+            rec.status || 'Contract',
             formatToIsoDateString(rec.joinDate)
           ]);
           addedEmployeeIds.add(String(rec.id).trim());
@@ -3052,7 +3283,6 @@ Siang : 2",,,,,,,
       const text = String(rawVal || '').trim();
       if (!text) return '';
 
-      // Terima format YYYY-MM-DD maupun DD/MM/YYYY atau DD-MM-YYYY lalu kembalikan YYYY-MM-DD
       const isoMatch = text.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/);
       if (isoMatch) {
         const y = parseInt(isoMatch[1], 10);
@@ -3148,32 +3378,26 @@ Siang : 2",,,,,,,
 
     function renderTalentaExportPreview() {
       const branchCode = String(document.getElementById('talentaBranchSelect')?.value || '').trim();
-      const { startRaw, endRaw, startKey, endKey, hasInvalidStart, hasInvalidEnd } = getTalentaSelectedRange();
+      const { startKey, endKey, hasInvalidStart, hasInvalidEnd } = getTalentaSelectedRange();
       const summaryEl = document.getElementById('talentaExportSummary');
       const textareaEl = document.getElementById('talentaExportTextarea');
 
       if (!textareaEl) return;
 
       if (hasInvalidStart || hasInvalidEnd) {
-        if (summaryEl) {
-          summaryEl.textContent = 'Format tanggal harus YYYY-MM-DD (contoh: 2026-12-14).';
-        }
+        if (summaryEl) summaryEl.textContent = 'Format tanggal harus YYYY-MM-DD (contoh: 2026-12-14).';
         textareaEl.value = '';
         return;
       }
 
       if (!branchCode || !startKey || !endKey) {
-        if (summaryEl) {
-          summaryEl.textContent = 'Template kosong • Silakan pilih Cabang serta isi Tanggal Mulai dan Tanggal Akhir (YYYY-MM-DD).';
-        }
+        if (summaryEl) summaryEl.textContent = 'Template kosong • Silakan pilih Cabang serta isi Tanggal Mulai dan Tanggal Akhir (YYYY-MM-DD).';
         textareaEl.value = '';
         return;
       }
 
       if (startKey > endKey) {
-        if (summaryEl) {
-          summaryEl.textContent = 'Tanggal mulai (YYYY-MM-DD) tidak boleh lebih besar daripada tanggal akhir.';
-        }
+        if (summaryEl) summaryEl.textContent = 'Tanggal mulai (YYYY-MM-DD) tidak boleh lebih besar daripada tanggal akhir.';
         textareaEl.value = '';
         return;
       }
@@ -3201,25 +3425,18 @@ Siang : 2",,,,,,,
         showToast('Gunakan format tanggal YYYY-MM-DD (contoh: 2026-12-14).', 'error');
         return;
       }
-
       if (!branchCode || !startKey || !endKey) {
         showToast('Pilih Cabang serta isi Tanggal Mulai dan Tanggal Akhir (YYYY-MM-DD) terlebih dahulu.', 'error');
         return;
       }
-
-      if (!textareaEl.value) {
-        renderTalentaExportPreview();
-      }
+      if (!textareaEl.value) renderTalentaExportPreview();
 
       textareaEl.focus();
       textareaEl.select();
       try {
         const copied = document.execCommand('copy');
-        if (copied) {
-          showToast('Data TSV format Talenta berhasil disalin ke clipboard.');
-        } else {
-          showToast('Silakan tekan Ctrl+C / Cmd+C untuk menyalin data.', 'error');
-        }
+        if (copied) showToast('Data TSV format Talenta berhasil disalin ke clipboard.');
+        else showToast('Silakan tekan Ctrl+C / Cmd+C untuk menyalin data.', 'error');
       } catch (_) {
         showToast('Gagal menyalin otomatis. Silakan salin manual dari kotak teks.', 'error');
       }
@@ -3233,12 +3450,10 @@ Siang : 2",,,,,,,
         showToast('Gunakan format tanggal YYYY-MM-DD (contoh: 2026-12-14).', 'error');
         return;
       }
-
       if (!branchCode || !startKey || !endKey) {
         showToast('Pilih Cabang serta isi Tanggal Mulai dan Tanggal Akhir (YYYY-MM-DD) terlebih dahulu.', 'error');
         return;
       }
-
       if (startKey > endKey) {
         showToast('Tanggal mulai (YYYY-MM-DD) tidak boleh lebih besar daripada tanggal akhir.', 'error');
         return;
@@ -3263,76 +3478,11 @@ Siang : 2",,,,,,,
       if (typeof XLSX !== 'undefined') {
         const aoaData = [normalizedHeaders, ...normalizedRows];
         const worksheet = XLSX.utils.aoa_to_sheet(aoaData);
-
-        // Paksa sel tanggal & ID/teks agar tersimpan sebagai string ('s') sehingga Excel tidak mengubah format YYYY-MM-DD
-        const range = XLSX.utils.decode_range(worksheet['!ref'] || 'A1:A1');
-        for (let R = range.s.r; R <= range.e.r; R++) {
-          for (let C = range.s.c; C <= range.e.c; C++) {
-            const cellAddress = XLSX.utils.encode_cell({ r: R, c: C });
-            const cellObj = worksheet[cellAddress];
-            if (!cellObj) continue;
-            const headerName = String(normalizedHeaders[C] || '');
-            const isDateHeader = /^\d{4}-\d{2}-\d{2}$/.test(headerName);
-            const isJoinDateCol = C === joinDateColIdx;
-            const isIsoValue = /^\d{4}-\d{2}-\d{2}$/.test(String(cellObj.v ?? '').trim());
-            if (isDateHeader || isJoinDateCol || isIsoValue) {
-              cellObj.t = 's';
-              cellObj.z = '@';
-              cellObj.v = String(cellObj.v ?? '');
-            }
-          }
-        }
-
         const workbook = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(workbook, worksheet, 'Jadwal Talenta');
         XLSX.writeFile(workbook, fileName);
         showToast('File Excel (.xlsx) tarikan jadwal Talenta berhasil diunduh.');
-        return;
       }
-
-      const headerCellsHtml = normalizedHeaders
-        .map(h => `<th>${escapeHtml(h)}</th>`)
-        .join('');
-
-      const bodyRowsHtml = normalizedRows
-        .map(row => {
-          const cellsHtml = row
-            .map(val => `<td style="mso-number-format:'\\@';">${escapeHtml(val)}</td>`)
-            .join('');
-          return `<tr>${cellsHtml}</tr>`;
-        })
-        .join('');
-
-      const excelHtmlContent = `
-        <html xmlns:o="urn:schemas-microsoft-com:office:office"
-              xmlns:x="urn:schemas-microsoft-com:office:excel"
-              xmlns="http://www.w3.org/TR/REC-html40">
-        <head>
-          <meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
-        </head>
-        <body>
-          <table>
-            <thead>
-              <tr>${headerCellsHtml}</tr>
-            </thead>
-            <tbody>
-              ${bodyRowsHtml}
-            </tbody>
-          </table>
-        </body>
-        </html>
-      `.trim();
-
-      const blob = new Blob(['\ufeff', excelHtmlContent], {
-        type: 'application/vnd.ms-excel;charset=utf-8;'
-      });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = fileName.replace(/\.xlsx$/i, '.xls');
-      a.click();
-      URL.revokeObjectURL(url);
-      showToast('File Excel tarikan jadwal Talenta berhasil diunduh.');
     }
 
     async function handleSaveSource(event) {
@@ -3353,10 +3503,7 @@ Siang : 2",,,,,,,
         return;
       }
 
-      if (url) {
-        saveMasterSheetUrl(url);
-      }
-
+      if (url) saveMasterSheetUrl(url);
       const effectiveMasterUrl = url || getSavedMasterSheetUrl();
 
       if (editId) {
@@ -3395,9 +3542,6 @@ Siang : 2",,,,,,,
       resetSourceForm();
     }
 
-    /**
-     * Mengubah link edit/view Google Sheet menjadi URL export CSV jika memungkinkan.
-     */
     function normalizeGoogleSheetCsvUrl(rawUrl) {
       const trimmed = String(rawUrl || '').trim();
       if (!trimmed) return '';
@@ -3433,9 +3577,7 @@ Siang : 2",,,,,,,
         const cacheBustedUrl = `${fetchUrl}${fetchUrl.includes('?') ? '&' : '?'}_t=${Date.now()}`;
         try {
           const resp = await fetch(cacheBustedUrl, { cache: 'no-store' });
-          if (!resp.ok) {
-            throw new Error(`HTTP ${resp.status}`);
-          }
+          if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
           const csvContent = await resp.text();
           if (csvContent && csvContent.trim().length > 0 && !/<html[\s>]/i.test(csvContent)) {
             src.csvText = csvContent;
@@ -3610,22 +3752,11 @@ Siang : 2",,,,,,,
 
       scopedBranches.forEach(branch => {
         branch.staffList.forEach(staff => {
-          const row = [
-            staff.id,
-            staff.name,
-            branch.code,
-            staff.role,
-            staff.status
-          ];
-
+          const row = [staff.id, staff.name, branch.code, staff.role, staff.status];
           weeksToExport.forEach(wInfo => {
             const t = calculateTotalsForDates(staff, wInfo.dates);
-            const computedTotal = typeof t.weeknumTotal === 'number'
-              ? t.weeknumTotal
-              : ((t.S1 || 0) + (t.S2 || 0) + (t.MIDDLE || 0) + ((t.LS || 0) * 2));
-            row.push(t.S1, t.S2, t.MIDDLE, t.LS, computedTotal);
+            row.push(t.S1, t.S2, t.MIDDLE, t.LS, t.weeknumTotal);
           });
-
           lines.push(row.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(','));
         });
       });
