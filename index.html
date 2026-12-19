@@ -1035,7 +1035,8 @@ Siang : 2",,,,,,,
 
       staffRows.forEach((staff, idx) => {
         const dayParts = dayList.map(d => {
-          const sh = staff.scheduleByDate?.[d.key]?.displayCode || '-';
+          const rawShift = staff.scheduleByDate?.[d.key]?.displayCode || '-';
+          const sh = normalizeClinicShiftLabel(rawShift);
           return `${d.shortDay} ${d.day}/${d.month + 1}: ${sh}`;
         });
         lines.push(`${idx + 1}. *${staff.name}* (${staff.role})`);
@@ -1043,6 +1044,16 @@ Siang : 2",,,,,,,
       });
 
       return lines.join('\n');
+    }
+
+    function normalizeClinicShiftLabel(rawCode) {
+      const cleaned = String(rawCode || '-')
+        .trim()
+        .replace(/\s*\(Back up\)/gi, '*')
+        .replace(/\bWK[A-Z]{0,4}LS\b/gi, 'WKLS')
+        .replace(/\bWKS\b/gi, 'WKLS')
+        .replace(/^WK(?=[A-Z0-9]*$)/i, 'WKLS');
+      return cleaned || '-';
     }
 
     function copyClinicRangeGroupText() {
@@ -1131,12 +1142,12 @@ Siang : 2",,,,,,,
             const pillsHtml = dayList.map(d => {
               const sh = staff.scheduleByDate?.[d.key] || { category: 'BELUM_DIISI', displayCode: '-' };
               const style = getShiftCardStyle(sh);
-              const compactCode = String(sh.displayCode || '-')
+              const normalizedCode = normalizeClinicShiftLabel(sh.displayCode);
+              const compactCode = normalizedCode
                 .replace(/^WD[A-Z]{2,4}/i, 'S')
-                .replace(/^WK[A-Z]{2,4}/i, 'WK')
-                .replace(/\s*\(Back up\)/i, '*');
+                .replace(/^WK[A-Z]{2,4}/i, 'WKLS');
               return `
-                <div class="rounded-lg border px-1.5 py-1 text-center min-w-[64px] shrink-0 ${style.cardClass}" title="${escapeHtml(d.fullLabel)}: ${escapeHtml(sh.displayCode)}">
+                <div class="rounded-lg border px-1.5 py-1 text-center min-w-[64px] shrink-0 ${style.cardClass}" title="${escapeHtml(d.fullLabel)}: ${escapeHtml(normalizedCode)}">
                   <div class="text-[8px] font-bold text-slate-500 leading-none">${escapeHtml(d.shortDay)} ${d.day}/${d.month + 1}</div>
                   <div class="text-[9px] font-extrabold mt-0.5 truncate ${style.badgeClass} rounded px-1 py-0.5 leading-tight">
                     ${escapeHtml(compactCode)}
@@ -1196,79 +1207,110 @@ Siang : 2",,,,,,,
         BELUM_DIISI: { bg: '#f1f5f9', text: '#64748b' }
       };
 
-      const shortenShift = (code) => String(code || '-')
-        .replace(/^WD[A-Z]{2,4}/i, 'S')
-        .replace(/^WK[A-Z]{2,4}/i, 'WK')
-        .replace(/\s*\(Back up\)/i, '*')
-        .slice(0, 7);
-
-      const pad = 10;
+      const pad = 12;
       const dayCount = Math.max(1, dayList.length);
-      const nameColW = 148;
-      const cellW = 54;
-      const headerH = 38;
-      const rowH = 26;
-      const totalW = pad * 2 + nameColW + (dayCount * cellW);
-      const totalH = pad * 2 + headerH + Math.max(1, staffRows.length) * rowH;
+      const cellW = dayCount > 10 ? 52 : 62;
+      const headerH = 42;
+      const rowH = 28;
+
+      // Ukur lebar nama staff secara dinamis agar tidak ada yang terpotong di canvas
+      const measureCanvas = document.createElement('canvas');
+      const measureCtx = measureCanvas.getContext('2d');
+      let maxNamePx = 160;
+      if (measureCtx) {
+        measureCtx.font = '600 11px Inter, system-ui, sans-serif';
+        staffRows.forEach((staff, idx) => {
+          const w = measureCtx.measureText(`${idx + 1}. ${staff.name}`).width;
+          if (w > maxNamePx) maxNamePx = w;
+        });
+      }
+      const nameColW = Math.min(360, Math.max(190, Math.ceil(maxNamePx + 22)));
+
+      const tableW = nameColW + (dayCount * cellW);
+      const totalW = Math.max(360, pad * 2 + tableW);
+      const totalH = pad * 2 + headerH + ((Math.max(1, staffRows.length) + 1) * rowH);
+
+      // Batasi DPR agar canvas tidak ditolak browser saat range tanggal panjang
+      const maxEdge = 16384;
+      const dpr = (totalW * 2 <= maxEdge && totalH * 2 <= maxEdge) ? 2 : 1;
 
       const canvas = document.createElement('canvas');
-      canvas.width = totalW;
-      canvas.height = totalH;
+      canvas.width = Math.round(totalW * dpr);
+      canvas.height = Math.round(totalH * dpr);
 
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
+      ctx.scale(dpr, dpr);
+
+      const shortenShift = (rawCode) => {
+        const cleaned = normalizeClinicShiftLabel(rawCode)
+          .replace(/^WD[A-Z]{2,4}/i, 'S')
+          .replace(/^WK[A-Z]{2,4}/i, 'WKLS')
+          .replace(/^DAY\s*OFF$/i, 'OFF');
+        return cleaned.length > 9 ? `${cleaned.slice(0, 8)}…` : cleaned;
+      };
+
+      const fitCanvasText = (text, maxWidth) => {
+        const clean = String(text || '');
+        if (ctx.measureText(clean).width <= maxWidth) return clean;
+        let truncated = clean;
+        while (truncated.length > 1 && ctx.measureText(`${truncated}…`).width > maxWidth) {
+          truncated = truncated.slice(0, -1);
+        }
+        return `${truncated}…`;
+      };
 
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(0, 0, totalW, totalH);
 
       // Header ringkas (klinik + periode)
       ctx.fillStyle = '#1e4624';
-      ctx.fillRect(pad, pad, totalW - pad * 2, headerH);
+      ctx.fillRect(pad, pad, tableW, headerH);
 
       ctx.fillStyle = '#ffffff';
-      ctx.font = '700 12px Inter, sans-serif';
-      ctx.fillText(`${branch.code} - ${branch.name}`, pad + 8, pad + 16);
+      ctx.font = '700 12px Inter, system-ui, sans-serif';
+      ctx.fillText(`${branch.code} - ${branch.name}`, pad + 10, pad + 17);
 
       ctx.fillStyle = '#fbcfe8';
-      ctx.font = '500 10px Inter, sans-serif';
-      ctx.fillText(`${dayList[0].day}/${dayList[0].month + 1} - ${dayList[dayList.length - 1].day}/${dayList[dayList.length - 1].month + 1} (${dayCount} hr)`, pad + 8, pad + 30);
+      ctx.font = '500 10px Inter, system-ui, sans-serif';
+      ctx.fillText(`${dayList[0].day}/${dayList[0].month + 1} - ${dayList[dayList.length - 1].day}/${dayList[dayList.length - 1].month + 1} (${dayCount} hr • ${staffRows.length} staff)`, pad + 10, pad + 32);
 
       const tableTop = pad + headerH;
 
       // Baris header tanggal
       ctx.fillStyle = '#fdf2f8';
       ctx.fillRect(pad, tableTop, nameColW, rowH);
-      ctx.strokeStyle = '#e2e8f0';
+      ctx.strokeStyle = '#cbd5e1';
       ctx.strokeRect(pad, tableTop, nameColW, rowH);
       ctx.fillStyle = '#0f172a';
-      ctx.font = '700 10px Inter, sans-serif';
-      ctx.fillText('Staff', pad + 6, tableTop + 17);
+      ctx.font = '700 10px Inter, system-ui, sans-serif';
+      ctx.fillText(`Staff (${staffRows.length})`, pad + 8, tableTop + 18);
 
       dayList.forEach((d, i) => {
         const x = pad + nameColW + i * cellW;
         ctx.fillStyle = '#fdf2f8';
         ctx.fillRect(x, tableTop, cellW, rowH);
-        ctx.strokeStyle = '#e2e8f0';
+        ctx.strokeStyle = '#cbd5e1';
         ctx.strokeRect(x, tableTop, cellW, rowH);
         ctx.fillStyle = '#334155';
-        ctx.font = '700 9px Inter, sans-serif';
+        ctx.font = '700 9px Inter, system-ui, sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText(`${d.shortDay} ${d.day}/${d.month + 1}`, x + cellW / 2, tableTop + 16);
+        ctx.fillText(`${d.shortDay} ${d.day}/${d.month + 1}`, x + cellW / 2, tableTop + 17);
         ctx.textAlign = 'left';
       });
 
-      // Baris jadwal per staff (compact)
+      // Baris jadwal per staff (compact, semua staff & tanggal ikut tanpa terpotong)
       staffRows.forEach((staff, rIdx) => {
         const y = tableTop + (rIdx + 1) * rowH;
 
         ctx.fillStyle = rIdx % 2 === 0 ? '#ffffff' : '#f8fafc';
         ctx.fillRect(pad, y, nameColW, rowH);
-        ctx.strokeStyle = '#e2e8f0';
+        ctx.strokeStyle = '#cbd5e1';
         ctx.strokeRect(pad, y, nameColW, rowH);
 
         ctx.fillStyle = '#0f172a';
-        ctx.font = '600 10px Inter, sans-serif';
-        ctx.fillText(`${rIdx + 1}. ${staff.name}`.slice(0, 22), pad + 6, y + 17);
+        ctx.font = '600 10px Inter, system-ui, sans-serif';
+        ctx.fillText(fitCanvasText(`${rIdx + 1}. ${staff.name}`, nameColW - 14), pad + 8, y + 18);
 
         dayList.forEach((d, cIdx) => {
           const x = pad + nameColW + cIdx * cellW;
@@ -1277,13 +1319,13 @@ Siang : 2",,,,,,,
 
           ctx.fillStyle = pal.bg;
           ctx.fillRect(x, y, cellW, rowH);
-          ctx.strokeStyle = '#e2e8f0';
+          ctx.strokeStyle = '#cbd5e1';
           ctx.strokeRect(x, y, cellW, rowH);
 
           ctx.fillStyle = pal.text;
-          ctx.font = '700 9px Inter, sans-serif';
+          ctx.font = '700 9px Inter, system-ui, sans-serif';
           ctx.textAlign = 'center';
-          ctx.fillText(shortenShift(sh.displayCode), x + cellW / 2, y + 17);
+          ctx.fillText(shortenShift(sh.displayCode), x + cellW / 2, y + 18);
           ctx.textAlign = 'left';
         });
       });
@@ -1292,20 +1334,7 @@ Siang : 2",,,,,,,
       link.download = `rekap-${branch.code.toLowerCase()}-${dayList[0].key}-sd-${dayList[dayList.length - 1].key}.png`;
       link.href = canvas.toDataURL('image/png');
       link.click();
-      showToast(`Gambar PNG simpel rekap ${branch.code} disimpan.`);
-    }
-
-    function resetStaffRangeTemplate() {
-      appState.selectedRangeStaffKey = '';
-      appState.rangeStartDate = '';
-      appState.rangeEndDate = '';
-      const staffSel = document.getElementById('rangeStaffSelect');
-      const startInp = document.getElementById('rangeStartDateInput');
-      const endInp = document.getElementById('rangeEndDateInput');
-      if (staffSel) staffSel.value = '';
-      if (startInp) startInp.value = '';
-      if (endInp) endInp.value = '';
-      renderStaffRangeRecap();
+      showToast(`Gambar PNG simpel rekap ${branch.code} (${staffRows.length} staff) disimpan.`);
     }
 
     function handleStaffRangeFilterChange() {
@@ -1735,7 +1764,7 @@ Siang : 2",,,,,,,
     }
 
     function classifyShiftCode(rawCode, expectedBranchCode = '') {
-      const raw = String(rawCode || '').trim();
+      const raw = String(rawCode || '').trim().replace(/\bWKS\b/gi, 'WKLS');
       const upper = raw.toUpperCase();
 
       if (!upper) {
@@ -2104,12 +2133,15 @@ Siang : 2",,,,,,,
         S2: 0,
         MIDDLE: 0,
         LS: 0,
+        WKLS: 0,
         weeknumTotal: 0
       };
 
       (dateList || []).forEach(dInfo => {
         const shiftObj = staff?.scheduleByDate?.[dInfo.key];
         if (!shiftObj) return;
+        const normalizedDisplay = String(shiftObj.displayCode || '').replace(/\bWKS\b/gi, 'WKLS');
+        if (/\bWKLS\b/i.test(normalizedDisplay)) totals.WKLS += 1;
         if (shiftObj.category === 'S1') totals.S1 += 1;
         else if (shiftObj.category === 'S2') totals.S2 += 1;
         else if (shiftObj.category === 'MIDDLE') totals.MIDDLE += 1;
@@ -2888,7 +2920,7 @@ Siang : 2",,,,,,,
           <th class="px-1 py-1 text-center text-[10px] font-bold text-emerald-800 bg-emerald-50/70 border-b border-l border-blush-200/70">S1</th>
           <th class="px-1 py-1 text-center text-[10px] font-bold text-sky-800 bg-sky-50/70 border-b border-blush-200/70">S2</th>
           <th class="px-1 py-1 text-center text-[10px] font-bold text-purple-800 bg-purple-50/70 border-b border-blush-200/70">Mid</th>
-          <th class="px-1 py-1 text-center text-[10px] font-bold text-amber-800 bg-amber-50/70 border-b border-blush-200/70">LS</th>
+          <th class="px-1 py-1 text-center text-[10px] font-bold text-amber-800 bg-amber-50/70 border-b border-blush-200/70">WKLS</th>
           <th class="px-1.5 py-1 text-center text-[10px] font-extrabold text-blush-900 bg-blush-50 border-b border-blush-200/80">Tot</th>
         `).join('');
 
@@ -2896,11 +2928,12 @@ Siang : 2",,,,,,,
           ? filteredStaff.map(staff => {
               const weekCellsHtml = weeksToRender.map(wInfo => {
                 const t = calculateTotalsForDates(staff, wInfo.dates);
+                const wklsCount = t.WKLS || t.LS || 0;
                 return `
                   <td class="px-1 py-1.5 text-center text-[11px] font-semibold text-slate-700 border-l border-slate-100">${t.S1 || 0}</td>
                   <td class="px-1 py-1.5 text-center text-[11px] font-semibold text-slate-700">${t.S2 || 0}</td>
                   <td class="px-1 py-1.5 text-center text-[11px] font-semibold text-slate-700">${t.MIDDLE || 0}</td>
-                  <td class="px-1 py-1.5 text-center text-[11px] font-semibold text-amber-800">${t.LS || 0}</td>
+                  <td class="px-1 py-1.5 text-center text-[11px] font-semibold text-amber-800">${wklsCount}</td>
                   <td class="px-1.5 py-1.5 text-center text-[11px] font-extrabold text-forest-900 bg-blush-50/40">${t.weeknumTotal || 0}</td>
                 `;
               }).join('');
@@ -3222,9 +3255,9 @@ Siang : 2",,,,,,,
           const dayCells = dateHeaders.map(dateStr => {
             const isoDate = formatToIsoDateString(dateStr);
             const rawVal = staff.rawScheduleByDate?.[isoDate];
-            if (rawVal && rawVal.length > 0) return rawVal;
+            if (rawVal && rawVal.length > 0) return rawVal.replace(/\bWKS\b/gi, 'WKLS');
             const sh = staff.scheduleByDate?.[isoDate];
-            return sh?.category === 'DAYOFF' ? 'DAYOFF' : (sh?.displayCode || '');
+            return sh?.category === 'DAYOFF' ? 'DAYOFF' : (sh?.displayCode || '').replace(/\bWKS\b/gi, 'WKLS');
           });
 
           const branchLabel = staff.branchCol || (branch.name ? `${branch.name} (${branch.code})` : branch.code);
@@ -3745,7 +3778,7 @@ Siang : 2",,,,,,,
       const headers = ['Employee ID', 'Nama', 'Cabang', 'Role', 'Status'];
       weeksToExport.forEach(wInfo => {
         const prefix = `${wInfo.weeknumCode} (${wInfo.rangeLabel})`;
-        headers.push(`${prefix} - S1`, `${prefix} - S2`, `${prefix} - Middle`, `${prefix} - LS`, `${prefix} - Total (LS x 2)`);
+        headers.push(`${prefix} - S1`, `${prefix} - S2`, `${prefix} - Middle`, `${prefix} - WKLS`, `${prefix} - Total (WKLS x 2)`);
       });
 
       const lines = [headers.join(',')];
@@ -3755,7 +3788,8 @@ Siang : 2",,,,,,,
           const row = [staff.id, staff.name, branch.code, staff.role, staff.status];
           weeksToExport.forEach(wInfo => {
             const t = calculateTotalsForDates(staff, wInfo.dates);
-            row.push(t.S1, t.S2, t.MIDDLE, t.LS, t.weeknumTotal);
+            const wklsCount = t.WKLS || t.LS || 0;
+            row.push(t.S1, t.S2, t.MIDDLE, wklsCount, t.weeknumTotal);
           });
           lines.push(row.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(','));
         });
