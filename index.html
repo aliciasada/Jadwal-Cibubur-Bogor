@@ -1065,9 +1065,9 @@ Siang : 2",,,,,,,
       }
 
       baseCode = baseCode
-        .replace(/^WD(?:KMR|CBR|BGR|GDC|CBN|YSM|KWB|TBT|KWC|MKR|JTW|MTR|DPK)?1$/i, 'S1')
-        .replace(/^WD(?:KMR|CBR|BGR|GDC|CBN|YSM|KWB|TBT|KWC|MKR|JTW|MTR|DPK)?2$/i, 'S2')
-        .replace(/^WD(?:KMR|CBR|BGR|GDC|CBN|YSM|KWB|TBT|KWC|MKR|JTW|MTR|DPK)?3$/i, branchUpper === 'KWB' ? 'S1' : 'S3')
+        .replace(/^(?:WD|WK)(?:KMR|CBR|BGR|GDC|CBN|YSM|KWB|TBT|KWC|MKR|JTW|MTR|DPK|BDG|JKT|TNG|BKS)?S?1$/i, 'S1')
+        .replace(/^(?:WD|WK)(?:KMR|CBR|BGR|GDC|CBN|YSM|KWB|TBT|KWC|MKR|JTW|MTR|DPK|BDG|JKT|TNG|BKS)?S?2$/i, 'S2')
+        .replace(/^(?:WD|WK)(?:KMR|CBR|BGR|GDC|CBN|YSM|KWB|TBT|KWC|MKR|JTW|MTR|DPK|BDG|JKT|TNG|BKS)?S?3$/i, branchUpper === 'KWB' ? 'S1' : 'S3')
         .replace(/\bWK[A-Z]{0,4}LS\b/gi, 'WKLS')
         .replace(/\bWKS\b/gi, 'WKLS')
         .replace(/^WK(?:KMR|CBR|BGR|GDC|CBN|YSM|KWB|TBT|KWC|MKR|JTW|MTR|DPK)?(?:LS|S1|S2)?$/i, 'WKLS');
