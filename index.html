@@ -721,7 +721,7 @@ Siang : 2",,,,,,,
     const MASTER_SHEET_URL_KEY = 'jadwal_master_google_sheet_url_v1';
     const OWNER_PIN_HASH_KEY = 'jadwal_owner_pin_hash_v1';
     const DEFAULT_OWNER_PIN = '2026';
-    const DEFAULT_MASTER_SHEET_URL = 'https://docs.google.com/spreadsheets/d/1n71TCw9XwTqRht2MBT31Qa_baRFYohanfgBNnp2wRMc/edit?gid=0#gid=0';
+    const DEFAULT_MASTER_SHEET_URL = 'https://docs.google.com/spreadsheets/d/1CdpW08uC7RgqaGD1R-3E5jheL1GTYfieSxwEqFyXYqM/edit?gid=0#gid=0';
 
     let isOwnerUnlocked = false;
 
@@ -830,21 +830,14 @@ Siang : 2",,,,,,,
     }
 
     function getSavedMasterSheetUrl() {
-      try {
-        const saved = localStorage.getItem(MASTER_SHEET_URL_KEY);
-        if (saved && saved.trim().length > 0) {
-          return saved.trim();
-        }
-      } catch (_) {}
       return DEFAULT_MASTER_SHEET_URL;
     }
 
-    function saveMasterSheetUrl(urlVal) {
-      const cleanUrl = String(urlVal || '').trim() || DEFAULT_MASTER_SHEET_URL;
+    function saveMasterSheetUrl(_urlVal) {
       try {
-        localStorage.setItem(MASTER_SHEET_URL_KEY, cleanUrl);
+        localStorage.setItem(MASTER_SHEET_URL_KEY, DEFAULT_MASTER_SHEET_URL);
       } catch (_) {}
-      return cleanUrl;
+      return DEFAULT_MASTER_SHEET_URL;
     }
 
     function createDefaultKmrTemplateSource() {
@@ -3741,7 +3734,8 @@ Siang : 2",,,,,,,
             cleanedSources.length > 0 ? cleanedSources : createDefaultTemplateSources()
           ).map(src => ({
             ...src,
-            url: masterUrl
+            url: masterUrl,
+            csvText: (src.url && src.url !== masterUrl) ? '' : src.csvText
           }));
         } else {
           appState.sources = createDefaultTemplateSources().map(src => ({
